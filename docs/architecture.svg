@@ -90,5 +90,5 @@
   <text class="fs" x="590" y="468" text-anchor="middle">fails → template narration from the engine's own sentences</text>
 
   <!-- failure notes -->
-  <text class="s" x="40" y="520">Model timeout or server down at any step → HTTP 503, state unchanged.   Engine: pure functions, ~0.1 ms per action, 217 tests.</text>
+  <text class="s" x="40" y="520">Model timeout or server down at any step → HTTP 503, state unchanged.   Engine: pure functions, ~0.1 ms per action, 200+ tests.</text>
 </svg>
