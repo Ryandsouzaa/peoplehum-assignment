@@ -65,7 +65,14 @@ rule engine before UI, no agent framework, the model only suggests actions.
    (`scripts/check_model.py`) tried each known switch: only
    `reasoning_effort: "none"` worked, and even then the model reasoned in plain
    text, so narration is now schema-constrained too. See DECISIONS.md §7.
-8. <!-- TODO: add anything you caught yourself while reviewing or running it
+8. **A schema that made every trade lose its item.** The first real eval
+   scored 0.84 and lost the walkthrough: 14 failures were trades with no item.
+   The AI had listed `item` before `npc` in the JSON schema, while its own
+   prompt example wrote `npc` first; constrained decoding enforces the schema's
+   order, so the model could never add the item. Found by grouping the eval
+   failures by cause. After the fix and recall checks: 1.00 on the sample and
+   held-out sessions, and the walkthrough won.
+9. <!-- TODO: add anything you caught yourself while reviewing or running it
      on your machine, e.g. a Windows setup problem, or a qwen3:4b behaviour. -->
 
 ## Hours spent
