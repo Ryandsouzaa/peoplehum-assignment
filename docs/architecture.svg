@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>One turn in Gull's Rest</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8fa3a6"/>
+    </marker>
+    <marker id="arrow-rust" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d9775b"/>
+    </marker>
+    <style>
+      .bg { fill: #16232b; }
+      .code { fill: #1f3039; stroke: #8fa3a6; stroke-width: 1.5; }
+      .model { fill: #2a2416; stroke: #f2b544; stroke-width: 2; }
+      .store { fill: #1f3039; stroke: #7fbfa6; stroke-width: 1.5; }
+      .t { fill: #dce6e4; font-size: 17px; font-weight: 700; }
+      .s { fill: #8fa3a6; font-size: 13px; }
+      .tag { font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+      .line { stroke: #8fa3a6; stroke-width: 1.8; fill: none; }
+      .fall { stroke: #d9775b; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+      .fs { fill: #d9775b; font-size: 12px; }
+      .h { fill: #dce6e4; font-size: 22px; font-family: Georgia, serif; }
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="560" rx="10"/>
+  <text class="h" x="40" y="48">One turn: the model suggests, code decides</text>
+  <text class="s" x="40" y="72">Amber boxes call the model. Grey boxes are plain code with unit tests. Nothing is saved until the end.</text>
+
+  <!-- row 1 -->
+  <rect class="code" x="40" y="110" width="150" height="80" rx="8"/>
+  <text class="t" x="115" y="145" text-anchor="middle">Player text</text>
+  <text class="s" x="115" y="167" text-anchor="middle">POST /api/turn</text>
+
+  <rect class="model" x="240" y="110" width="200" height="80" rx="8"/>
+  <text class="tag" x="340" y="130" text-anchor="middle" fill="#f2b544">MODEL CALL 1</text>
+  <text class="t" x="340" y="153" text-anchor="middle">Parser</text>
+  <text class="s" x="340" y="174" text-anchor="middle">words → JSON actions</text>
+
+  <rect class="code" x="490" y="110" width="200" height="80" rx="8"/>
+  <text class="t" x="590" y="145" text-anchor="middle">Schema check</text>
+  <text class="s" x="590" y="167" text-anchor="middle">Pydantic, 1 retry</text>
+
+  <rect class="code" x="740" y="110" width="200" height="80" rx="8"/>
+  <text class="t" x="840" y="145" text-anchor="middle">Resolver</text>
+  <text class="s" x="840" y="167" text-anchor="middle">"lamp" → oil_lamp, or ask</text>
+
+  <rect class="code" x="990" y="110" width="170" height="80" rx="8"/>
+  <text class="t" x="1075" y="145" text-anchor="middle">Rule engine</text>
+  <text class="s" x="1075" y="167" text-anchor="middle">RULES.md, R1–R9</text>
+
+  <path class="line" d="M190,150 H232" marker-end="url(#arrow)"/>
+  <path class="line" d="M440,150 H482" marker-end="url(#arrow)"/>
+  <path class="line" d="M690,150 H732" marker-end="url(#arrow)"/>
+  <path class="line" d="M940,150 H982" marker-end="url(#arrow)"/>
+
+  <!-- fallbacks row 1 -->
+  <path class="fall" d="M590,190 V250" />
+  <text class="fs" x="590" y="268" text-anchor="middle">invalid twice → rule-based parser</text>
+  <path class="fall" d="M840,190 V250" />
+  <text class="fs" x="840" y="268" text-anchor="middle">ambiguous → question, nothing changes</text>
+
+  <!-- row 2 -->
+  <rect class="code" x="990" y="320" width="170" height="80" rx="8"/>
+  <text class="t" x="1075" y="355" text-anchor="middle">Invariants</text>
+  <text class="s" x="1075" y="377" text-anchor="middle">re-check every rule</text>
+
+  <rect class="model" x="740" y="320" width="200" height="80" rx="8"/>
+  <text class="tag" x="840" y="340" text-anchor="middle" fill="#f2b544">MODEL CALL 2</text>
+  <text class="t" x="840" y="363" text-anchor="middle">Narrator</text>
+  <text class="s" x="840" y="384" text-anchor="middle">sees only DONE / FAILED</text>
+
+  <rect class="code" x="490" y="320" width="200" height="80" rx="8"/>
+  <text class="t" x="590" y="355" text-anchor="middle">Truth check</text>
+  <text class="s" x="590" y="377" text-anchor="middle">no invented items or wins</text>
+
+  <rect class="store" x="240" y="320" width="200" height="80" rx="8"/>
+  <text class="t" x="340" y="355" text-anchor="middle">Save (SQLite)</text>
+  <text class="s" x="340" y="377" text-anchor="middle">state + trace, one transaction</text>
+
+  <rect class="code" x="40" y="320" width="150" height="80" rx="8"/>
+  <text class="t" x="115" y="355" text-anchor="middle">Response</text>
+  <text class="s" x="115" y="377" text-anchor="middle">narration, actions, state</text>
+
+  <path class="line" d="M1075,190 V312" marker-end="url(#arrow)"/>
+  <path class="line" d="M990,360 H948" marker-end="url(#arrow)"/>
+  <path class="line" d="M740,360 H698" marker-end="url(#arrow)"/>
+  <path class="line" d="M490,360 H448" marker-end="url(#arrow)"/>
+  <path class="line" d="M240,360 H198" marker-end="url(#arrow)"/>
+
+  <path class="fall" d="M590,400 V450" />
+  <text class="fs" x="590" y="468" text-anchor="middle">fails → template narration from the engine's own sentences</text>
+
+  <!-- failure notes -->
+  <text class="s" x="40" y="520">Model timeout or server down at any step → HTTP 503, state unchanged.   Engine: pure functions, ~0.1 ms per action, 217 tests.</text>
+</svg>
