@@ -66,3 +66,8 @@ def test_template_marlo_refuses_discounts(engine, state):
 
 def test_tidy_strips_labels_and_quotes():
     assert tidy('Narration: "You climb."') == "You climb."
+
+
+def test_fixtures_may_be_mentioned_as_scenery(engine, state):
+    data = turn(engine, state, act("look"))
+    assert check_narration("Far above, the cold beacon waits for its flame.", data) is None

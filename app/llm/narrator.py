@@ -135,8 +135,12 @@ def check_narration(text: str, data: NarrationInput) -> str | None:
         return "claimed a win"
     allowed = allowed_items(data)
     for item_id, item in data.world.items.items():
-        # Only full names are checked; short aliases like "key" or "light" are
-        # ordinary words and would cause false alarms.
+        # Only portable items are checked: they're what narration could falsely
+        # hand the player. Fixtures like the beacon are fair scenery anywhere
+        # ("the dark beacon high above"). Only full names are checked; short
+        # aliases like "key" or "light" are ordinary words.
+        if not item.portable:
+            continue
         if item_id not in allowed and re.search(rf"\b{re.escape(item.name.lower())}\b", lowered):
             return f"mentioned {item_id}, which isn't part of this turn"
     return None
