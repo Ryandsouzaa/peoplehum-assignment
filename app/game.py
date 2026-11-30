@@ -140,7 +140,8 @@ class Game:
                                 "(Try something like \"look around\" or \"take the rope\".)", started)
 
         # 2. Resolve the player's words to world IDs.
-        resolution = self.resolver.resolve(parse.actions, state, model_input=text if source == "model" else None)
+        resolution = self.resolver.resolve(parse.actions, state, player_input=text,
+                                           model_input=text if source == "model" else None)
         trace["resolved"] = [a.model_dump() for a in resolution.actions]
         if resolution.notes:
             trace["resolver_notes"] = resolution.notes
@@ -210,9 +211,43 @@ class Game:
         if result is not None:
             trace["parser_attempts"] = [vars(a) for a in result.attempts]
             if result.ok:
-                return result.result, "model"
+                return self._cross_check(result.result, state, text, trace)
         # The model's reply was invalid twice: the rule parser takes over.
         return self.rule_parser.parse(text), "rules_fallback"
+
+    def _cross_check(self, model: ParseResult, state: GameState, text: str,
+                     trace: dict) -> tuple[ParseResult, str]:
+        """Use the rule parser to recover what the model missed, never to overrule it.
+
+        The first real eval showed the model's mistakes were mostly omissions:
+        no action for "walk east" or "u", or only the first step of "go up,
+        north and east". The rule parser is reliable on such plain commands.
+        It's used only when the model found nothing it understood, or when it
+        found the same actions plus more. A disagreement about what an action
+        *is* always goes to the model.
+        """
+        rules = self.rule_parser.parse(text)
+        if rules.intent != "act" or not rules.actions:
+            return model, "model"
+        if model.intent != "act" or not model.actions:
+            trace["cross_check"] = "model found no action; the rule parser did"
+            return rules, "rules_recovered"
+        if len(rules.actions) <= len(model.actions):
+            return model, "model"
+        mine = self.resolver.resolve(model.actions, state, model_input=text, player_input=text)
+        theirs = self.resolver.resolve(rules.actions, state, player_input=text)
+        if mine.clarification or theirs.clarification:
+            return model, "model"
+
+        def key(action):
+            args = {k: v for k, v in action.args.items() if k != "message"}
+            return action.type, tuple(sorted(args.items()))
+
+        if [key(a) for a in mine.actions] == [key(a) for a in theirs.actions[:len(mine.actions)]]:
+            trace["cross_check"] = (f"model found {len(mine.actions)} action(s); the rule parser found "
+                                    f"the same plus {len(theirs.actions) - len(mine.actions)} more")
+            return rules, "rules_extended"
+        return model, "model"
 
     async def _narrate(self, data: NarrationInput, deadline: float, trace: dict) -> str:
         template = self.templates.narrate(data)

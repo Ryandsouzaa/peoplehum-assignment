@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 from app.engine.actions import Action
 from app.engine.state import GameState, PendingClarification
-from app.engine.vocab import DOOR_WORDS, ROOM_WORDS, normalize_direction
+from app.engine.vocab import DIRECTION_ALIASES, DOOR_WORDS, ROOM_WORDS, normalize_direction
 from app.engine.world import World
 from app.llm.schema import RawAction
 
@@ -50,8 +50,10 @@ class _Run:
     state: GameState
     raw_actions: list[RawAction]
     model_input: str | None
+    player_input: str | None
     recent_item: str | None
     resolution: Resolution = field(default_factory=Resolution)
+    filled_items: set[str] = field(default_factory=set)
 
 
 class Resolver:
@@ -158,15 +160,18 @@ class Resolver:
     # --------------------------------------------------------------- actions
 
     def resolve(
-        self, raw_actions: list[RawAction], state: GameState, model_input: str | None = None
+        self, raw_actions: list[RawAction], state: GameState, model_input: str | None = None,
+        player_input: str | None = None,
     ) -> Resolution:
         """Resolve every action. Stops at the first ambiguity and returns a question.
 
         `model_input` is the player's text when the actions came from the
-        model; it enables the guessed-ID safety net above.
+        model; it enables the safety nets for guessed IDs and directions.
+        `player_input` (the player's text, from any parser) lets a missing
+        item be filled from what the player actually named.
         """
         run = _Run(state=state, raw_actions=raw_actions, model_input=model_input,
-                   recent_item=state.last_item)
+                   player_input=player_input or model_input, recent_item=state.last_item)
         here, carried = state.items_here(), list(state.inventory)
         stock = list(state.shop_stock) if state.room == self.world.shopkeeper.room else []
 
@@ -181,6 +186,11 @@ class Resolver:
             ok = True
             if kind == "move":
                 direction = normalize_direction(raw.direction) or normalize_direction(raw.room)
+                if direction and run.model_input and not self._names_a_way(run.model_input, state):
+                    # The model picked a direction the player never said ("go").
+                    run.resolution.notes.append(f"model chose {direction}, but the input names no direction or place")
+                    direction = None
+                    raw = raw.model_copy(update={"direction": None, "room": None})
                 if direction:
                     args["direction"] = direction
                 elif raw.room:
@@ -227,6 +237,8 @@ class Resolver:
         """Resolve one item slot of one action into `args`. False means a question was set."""
         raw = run.raw_actions[index]
         phrase = getattr(raw, slot)
+        if phrase is None and slot == "item" and raw.type in ("take", "drop", "use", "trade"):
+            return self._fill_missing_item(run, index, scopes, args)
         if phrase is None:
             return True
         if raw.type == "use" and slot == "target":
@@ -255,6 +267,57 @@ class Resolver:
             # "it" now means this item, for the rest of the command.
             run.recent_item = item_id
         return True
+
+    def _fill_missing_item(self, run: "_Run", index: int, scopes: list[list[str]], args: dict[str, str]) -> bool:
+        """The parser left out the item ("buy" with no thing): take it from the player's own words.
+
+        Items named in the input and in scope are used in the order they were
+        mentioned, so "buy the iron key and the matches" fills two trades.
+        With nothing to go on, ask.
+        """
+        raw = run.raw_actions[index]
+        in_scope = list(dict.fromkeys(i for scope in scopes for i in scope))
+        mentioned = self.items_mentioned(run.player_input or "", in_scope)
+        unused = [i for i in mentioned if i not in run.filled_items]
+        if unused:
+            args["item"] = unused[0]
+            run.filled_items.add(unused[0])
+            run.recent_item = unused[0]
+            run.resolution.notes.append(f"item missing from the parse; filled {unused[0]} from the player's words")
+            return True
+        verb = {"trade": raw.mode or "trade", "use": "use", "take": "take", "drop": "drop"}[raw.type]
+        run.resolution.clarification = PendingClarification(
+            question=f"What would you like to {verb}?", action_type=raw.type, slot="item")
+        return False
+
+    def items_mentioned(self, text: str, candidates: list[str]) -> list[str]:
+        """Candidate items the text names, in the order they're first mentioned."""
+        cleaned = " " + normalize_phrase(text) + " "
+        found: list[tuple[int, str]] = []
+        for item_id in candidates:
+            positions = [cleaned.find(f" {normalize_phrase(n)} ") for n in self.world.items[item_id].names]
+            positions = [p for p in positions if p >= 0]
+            if positions:
+                found.append((min(positions), item_id))
+        return [item_id for _, item_id in sorted(found)]
+
+    def _names_a_way(self, text: str, state: GameState) -> bool:
+        """Does the player's text name a direction or a place to go?"""
+        words = set(normalize_phrase(text).split())
+        if words & set(DIRECTION_ALIASES):
+            return True
+        room = self.world.room(state.room)
+        if len(set(room.exits)) == 1 and words & {"leave", "exit", "out", "outside"}:
+            return True  # "leave the shop": there's only one way out
+        npc = self.world.shopkeeper
+        for room_id, other in self.world.rooms.items():
+            names = set(normalize_phrase(other.name).split()) - GENERIC_ROOM_WORDS
+            names.add(room_id.split("_")[0])
+            if room_id == npc.room:
+                names |= {"shop", "store", "nook"}
+            if words & names:
+                return True
+        return False
 
     def _keys_fitting_here(self, candidates: list[str], state: GameState) -> list[str]:
         locks = self.world.room(state.room).locked.values()
