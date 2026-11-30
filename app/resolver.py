@@ -58,6 +58,9 @@ class Resolver:
         if exact:
             return list(dict.fromkeys(exact))
         words = set(phrase.split())
+        # "keys" -> "key": plurals and quantities still name the item.
+        words = {w[:-1] if w.endswith("s") and len(w) > 3 and w not in {"matches", "stairs"} else w
+                 for w in words if not w.isdigit()}
         partial = []
         for item_id in candidates:
             for name in self.world.items[item_id].names:
@@ -176,6 +179,13 @@ class Resolver:
                     if candidates:
                         resolution.notes.append(f"model chose {item_id} but the input could mean {candidates}")
                         item_id = None
+                if item_id is None and raw.type == "use" and slot == "item" and candidates:
+                    # "unlock the door" carrying two keys: if only one of them
+                    # fits a lock in this room, that's the one. Not a guess.
+                    fitting = self._keys_fitting_here(candidates, state)
+                    if len(fitting) == 1:
+                        item_id = fitting[0]
+                        resolution.notes.append(f"{item_id} is the only one of {candidates} that fits a lock here")
                 if item_id is None:
                     resolution.clarification = self._question(raw_actions, index, slot, phrase, candidates)
                     return False
@@ -194,6 +204,10 @@ class Resolver:
                     args["room"] = self.resolve_room(raw.room, state)
                 elif raw.direction:
                     args["direction"] = raw.direction.lower()
+                else:  # "go" with no destination: ask rather than guess
+                    resolution.clarification = PendingClarification(
+                        question="Which way would you like to go?", action_type="move")
+                    return resolution
             elif kind == "take":
                 ok = item_slot("item", [here, stock, carried], here)
             elif kind == "drop":
@@ -223,6 +237,10 @@ class Resolver:
                 return resolution
             resolution.actions.append(Action(type=kind, args=args))
         return resolution
+
+    def _keys_fitting_here(self, candidates: list[str], state: GameState) -> list[str]:
+        locks = self.world.room(state.room).locked.values()
+        return [c for c in candidates if any(lock.key == c for lock in locks)]
 
     def _npc_id(self, phrase: str | None) -> str | None:
         npc = self.world.shopkeeper
