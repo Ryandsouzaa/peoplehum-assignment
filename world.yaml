@@ -1,0 +1,256 @@
+# Gull's Rest — the game world.
+#
+# A storm is rolling in over the cliffs and the old lighthouse has gone dark.
+# Ships are out on the water. The player wakes in the cellar of the keeper's
+# house and must relight the beacon at the top of the tower.
+#
+# This file is the single source of truth for rooms, items, prices and the
+# win condition. The engine never hard-codes any of it (FR-1).
+# It extends the excerpt in the candidate brief (section 5) to the sizes the
+# brief describes: 8 rooms, 12 items, 2 locked doors and 1 shopkeeper.
+
+start:
+  room: cellar
+  health: 10
+  coins: 5
+  inventory: []
+
+limits:
+  max_inventory: 5
+  max_health: 10
+
+# Every flag the world can set. All start unset (absent from state.flags).
+flags:
+  tower_door_unlocked: The iron door to the tower stairs is unlocked.
+  lantern_door_unlocked: The copper hatch to the lantern room is unlocked.
+  beacon_fueled: The beacon has been filled with lamp oil.
+  beacon_lit: The beacon is burning.
+
+rooms:
+  cellar:
+    name: Damp Cellar
+    description: >-
+      Barrels line the walls and water drips somewhere in the dark.
+      Stone stairs lead up.
+    exits: { up: kitchen }
+    items: [oil_lamp, rope]
+
+  kitchen:
+    name: Old Kitchen
+    description: >-
+      A cold hearth and a long scrubbed table. Stairs lead down to the cellar
+      and a doorway opens north into the hall.
+    exits: { down: cellar, north: hall }
+    items: [bread, brass_lamp, pewter_mug]
+
+  hall:
+    name: Great Hall
+    description: >-
+      Rain hammers the tall windows. The kitchen is south, a lamplit doorway
+      leads east, a glass door leads west, and an iron door at the top of a
+      short flight of steps leads up to the tower.
+    exits: { south: kitchen, east: shop, west: greenhouse, up: tower_stairs }
+    locked:
+      up: { key: iron_key, flag: tower_door_unlocked }
+    items: [suit_of_armor]
+
+  shop:
+    name: Marlo's Curio Nook
+    description: >-
+      A cramped room stacked with crates, jars and odd trinkets, all lit by a
+      dozen candle stubs. The hall is back west.
+    exits: { west: hall }
+    items: []
+
+  greenhouse:
+    name: Overgrown Greenhouse
+    description: >-
+      Cracked glass panes and a jungle of thorny vines. The hall is east, and
+      an old dry well in the corner drops down into darkness.
+    exits: { east: hall, down: well_shaft }
+    items: [healing_herb]
+    on_enter:
+      health: -1
+      message: The thorny vines scratch you as you push your way in.
+
+  well_shaft:
+    name: Dry Well Shaft
+    description: >-
+      The bottom of a dry well, narrow and echoing. A faint circle of grey
+      light hangs far above.
+    exits: { up: greenhouse }
+    items: [copper_key]
+    on_enter:
+      health: -3
+      unless_carrying: rope
+      message: With nothing to hold on to, you slip and tumble down the well.
+      safe_message: You tie off your rope and climb down safely.
+
+  tower_stairs:
+    name: Winding Tower Stairs
+    description: >-
+      A spiral of worn steps. The great hall is down, and a copper hatch in
+      the ceiling leads up to the lantern room.
+    exits: { down: hall, up: lantern_room }
+    locked:
+      up: { key: copper_key, flag: lantern_door_unlocked }
+    items: [tower_bell]
+
+  lantern_room:
+    name: Lantern Room
+    description: >-
+      Wind howls around the glass walls at the very top of the tower. A great
+      iron beacon stands in the centre, cold and empty. The stairs lead down.
+    exits: { down: tower_stairs }
+    items: [beacon]
+
+# value: the item's base price in coins. The shopkeeper buys at half of it,
+#        rounded down (see shopkeeper.buys_at).
+# sellable: false means the shopkeeper refuses to buy it, so a player can't
+#        sell away something the game needs.
+# uses: what "use <item> [on <target>]" does. Keys are handled by the
+#        `locked` exits above instead.
+items:
+  oil_lamp:
+    name: oil lamp
+    aliases: [lamp, oil, oil lamp, lantern]
+    description: A dented tin lamp, still sloshing with lamp oil.
+    portable: true
+    value: 4
+    sellable: false
+    uses:
+      - target: beacon
+        requires_room: lantern_room
+        sets_flags: [beacon_fueled]
+        consumes: true
+        message: You pour the lamp oil into the beacon's great iron bowl.
+
+  rope:
+    name: rope
+    aliases: [coil of rope, coil]
+    description: A coil of strong hemp rope. Useful for climbing.
+    portable: true
+    value: 2
+    sellable: false
+
+  bread:
+    name: loaf of bread
+    aliases: [bread, loaf, food]
+    description: A crusty loaf, a little stale but filling.
+    portable: true
+    value: 2
+    uses:
+      - health: 3
+        consumes: true
+        message: You eat the bread and feel your strength return.
+
+  brass_lamp:
+    name: brass lamp
+    aliases: [lamp, brass, brass lamp]
+    description: A polished brass lamp with no oil in it. Pretty, but useless here.
+    portable: true
+    value: 4
+
+  pewter_mug:
+    name: pewter mug
+    aliases: [mug, cup, tankard]
+    description: A heavy pewter mug with a gull engraved on the side.
+    portable: true
+    value: 2
+
+  suit_of_armor:
+    name: suit of armor
+    aliases: [armor, armour, suit of armour, knight]
+    description: A rusty suit of armor stands guard, far too heavy to move.
+    portable: false
+    value: 0
+    sellable: false
+
+  iron_key:
+    name: iron key
+    aliases: [key, iron]
+    description: A heavy iron key with a gull-shaped bow.
+    portable: true
+    value: 4
+    sellable: false
+
+  matches:
+    name: matches
+    aliases: [match, box of matches, matchbox]
+    description: A small box of dry matches.
+    portable: true
+    value: 2
+    sellable: false
+    uses:
+      - target: beacon
+        requires_room: lantern_room
+        requires_flags: [beacon_fueled]
+        sets_flags: [beacon_lit]
+        consumes: true
+        message: >-
+          You strike a match and touch it to the oil. The beacon roars into
+          light and sweeps a golden beam across the stormy sea.
+        fail_reason: beacon_not_fueled
+        fail_message: The beacon bowl is empty. There is nothing to burn yet.
+
+  healing_herb:
+    name: healing herb
+    aliases: [herb, herbs, leaf, leaves]
+    description: A sprig of silvery leaves that smells of mint.
+    portable: true
+    value: 2
+    uses:
+      - health: 2
+        consumes: true
+        message: You chew the bitter leaves and your scratches stop stinging.
+
+  copper_key:
+    name: copper key
+    aliases: [key, copper]
+    description: A green-tinged copper key, cold from the well.
+    portable: true
+    value: 4
+    sellable: false
+
+  tower_bell:
+    name: tower bell
+    aliases: [bell]
+    description: A small bronze bell hangs from a beam, its rope frayed.
+    portable: false
+    value: 0
+    sellable: false
+    uses:
+      - message: The bell rings out, thin and clear, then fades into the wind.
+
+  beacon:
+    name: beacon
+    aliases: [great beacon, bowl, fire, light]
+    description: A great iron beacon bowl, waiting for oil and flame.
+    portable: false
+    value: 0
+    sellable: false
+
+shopkeeper:
+  id: marlo
+  name: Marlo
+  aliases: [shopkeeper, merchant, trader, shop keeper, keeper, peddler]
+  room: shop
+  personality: >-
+    Cheerful, chatty peddler who sheltered from the storm and set up shop in
+    the old pantry. Loves gossip about ships and the sea. Fair but firm: he
+    never gives discounts, never gives anything away and never haggles.
+  # item: price in coins
+  stock: { iron_key: 4, matches: 2 }
+  buys_at: half price, rounded down
+
+win:
+  room: lantern_room
+  requires: { flag: beacon_lit }
+  message: >-
+    The beacon blazes over the black water. Far below, a ship's horn answers.
+    You did it: the light of Gull's Rest is burning again.
+
+loss:
+  message: >-
+    Your strength gives out and you sink to the cold floor. The light of
+    Gull's Rest stays dark tonight.
