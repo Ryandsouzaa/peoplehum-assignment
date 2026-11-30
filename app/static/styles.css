@@ -1,0 +1,327 @@
+/* Gull's Rest — a keeper's log on a storm night.
+   One accent: the beacon's lamp amber. Everything else is sea and fog. */
+
+:root {
+  --storm: #16232b;   /* page */
+  --squall: #1f3039;  /* panels */
+  --swell: #2b404b;   /* borders, inputs */
+  --spray: #dce6e4;   /* text */
+  --fog: #8fa3a6;     /* secondary text */
+  --lamp: #f2b544;    /* the one accent */
+  --lamp-dim: #6b5525;
+  --rust: #d9775b;    /* rejected / danger */
+  --sea-green: #7fbfa6; /* accepted, in the debug panel */
+
+  --display: "IM Fell English", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --radius: 6px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+/* Components set their own display; `hidden` must still win. */
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--storm);
+  color: var(--spray);
+  font: 17px/1.6 var(--body);
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+button, input { font: inherit; color: inherit; }
+
+button {
+  background: var(--squall);
+  border: 1px solid var(--swell);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.8rem;
+  cursor: pointer;
+}
+button:hover { border-color: var(--fog); }
+button.primary, .command button { background: var(--lamp); color: #1b1407; border-color: var(--lamp); font-weight: 700; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+.muted { color: var(--fog); }
+
+/* ---------------------------------------------------------------- header */
+
+.topbar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--swell);
+}
+.title {
+  margin: 0;
+  font: 400 1.7rem/1 var(--display);
+  letter-spacing: 0.02em;
+}
+.mode {
+  font: 0.75rem var(--mono);
+  color: var(--fog);
+  border: 1px solid var(--swell);
+  border-radius: 99px;
+  padding: 0.1rem 0.6rem;
+}
+.controls { margin-left: auto; display: flex; gap: 0.5rem; }
+#btn-debug[aria-pressed="true"] { border-color: var(--lamp); color: var(--lamp); }
+
+/* ---------------------------------------------------------------- layout */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  min-height: 0;
+}
+.story-col {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  min-height: 0;
+  max-width: 760px;
+  width: 100%;
+  justify-self: center;
+}
+
+/* ----------------------------------------------------------------- story */
+
+.story {
+  list-style: none; margin: 0; padding: 0 0.5rem 1rem 0;
+  overflow-y: auto;
+  min-height: 0;
+  scroll-behavior: smooth;
+}
+.entry { margin: 0 0 1.25rem; }
+.entry .you {
+  font: 0.9rem var(--mono);
+  color: var(--fog);
+  margin: 0 0 0.3rem;
+}
+.entry .you::before { content: "› "; color: var(--lamp); }
+.entry .narration { margin: 0; white-space: pre-wrap; }
+
+/* Something the player tried didn't happen: muted, with a rust edge. */
+.entry.rejected .narration {
+  color: #c4cfcd;
+  border-left: 3px solid var(--rust);
+  padding-left: 0.75rem;
+}
+.tag {
+  display: inline-block;
+  font: 0.7rem var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rust);
+  margin-top: 0.3rem;
+}
+
+/* The game is waiting on an answer. */
+.entry.question .narration {
+  border: 1px solid var(--lamp);
+  background: rgba(242, 181, 68, 0.07);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.8rem;
+}
+.entry.question .tag { color: var(--lamp); }
+
+.entry.error .narration { color: var(--rust); }
+.entry.error button { margin-top: 0.5rem; }
+
+.intro-text {
+  font: italic 1.25rem/1.5 var(--display);
+  margin: 0 0 0.75rem;
+}
+.examples { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.examples button { font: 0.85rem var(--mono); }
+
+.ending {
+  border-top: 1px solid var(--swell);
+  padding-top: 1rem;
+}
+.ending h2 { font: 400 1.6rem var(--display); margin: 0 0 0.5rem; color: var(--lamp); }
+.ending.lost h2 { color: var(--rust); }
+
+/* ----------------------------------------------------- thinking / input */
+
+.status-line {
+  font: 0.85rem var(--mono);
+  color: var(--fog);
+  padding: 0.25rem 0 0.5rem;
+}
+.status-line::before {
+  content: ""; display: inline-block; width: 0.55rem; height: 0.55rem;
+  margin-right: 0.5rem; border-radius: 50%; background: var(--lamp);
+  animation: flicker 1.2s ease-in-out infinite;
+}
+
+.command {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--squall);
+  border: 1px solid var(--swell);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.35rem 0.35rem 0.8rem;
+}
+.command:focus-within { border-color: var(--lamp); }
+.command .prompt { color: var(--lamp); font: 1.1rem var(--mono); }
+.command input {
+  background: transparent; border: 0; outline: none;
+  font-family: var(--mono); font-size: 0.95rem;
+  padding: 0.4rem 0;
+}
+.command input::placeholder { color: #61777c; }
+
+/* ----------------------------------------------------------------- panel */
+
+.panel {
+  background: var(--squall);
+  border: 1px solid var(--swell);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  align-self: start;
+}
+
+/* Signature: the lantern. One pane per world flag, lit as it's set. */
+.lantern { width: 120px; margin: 0 auto; }
+.lantern-cap {
+  height: 18px; margin: 0 18px;
+  background: var(--swell);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.lantern-panes {
+  display: grid; grid-auto-flow: column; gap: 4px;
+  padding: 4px; height: 78px;
+  border: 3px solid var(--swell); border-radius: 3px;
+  background: #0f191f;
+}
+.pane {
+  border-radius: 2px;
+  background: linear-gradient(180deg, #1a2830, #14212a);
+  transition: background 600ms ease, box-shadow 600ms ease;
+}
+.pane.lit {
+  background: linear-gradient(180deg, #ffd98a, var(--lamp));
+  box-shadow: 0 0 14px rgba(242, 181, 68, 0.55);
+}
+.lantern-base { height: 10px; margin: 0 8px; background: var(--swell); border-radius: 0 0 3px 3px; }
+.lantern.blazing .lantern-panes { box-shadow: 0 0 40px 6px rgba(242, 181, 68, 0.35); }
+.progress-label {
+  text-align: center; font: italic 0.95rem var(--display); color: var(--fog);
+  margin: 0.6rem 0 1rem;
+}
+
+.stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 1rem; }
+.stat { margin: 0; }
+.stat-room { grid-column: 1 / -1; }
+.stat dt { font: 0.7rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--fog); }
+.stat dd { margin: 0; font-weight: 700; }
+#s-room { font: 400 1.25rem var(--display); }
+.meter { display: flex; gap: 2px; margin-top: 0.3rem; }
+.meter i { width: 9px; height: 6px; border-radius: 1px; background: var(--swell); }
+.meter i.on { background: var(--lamp); }
+.meter.low i.on { background: var(--rust); }
+#s-status.won { color: var(--lamp); }
+#s-status.lost { color: var(--rust); }
+
+.panel-heading {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font: 0.7rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--fog); margin: 1.25rem 0 0.4rem;
+  border-top: 1px solid var(--swell); padding-top: 1rem;
+}
+.count { color: var(--spray); font-size: 0.8rem; }
+.count.full { color: var(--rust); }
+.inventory { list-style: none; margin: 0; padding: 0; }
+.inventory li { padding: 0.2rem 0; border-bottom: 1px dashed var(--swell); }
+.inventory li.empty { color: var(--fog); font-style: italic; border: 0; }
+
+/* ----------------------------------------------------------------- debug */
+
+.debug {
+  position: fixed; top: 0; right: 0; bottom: 0;
+  width: min(520px, 100vw);
+  background: #111b21;
+  border-left: 1px solid var(--swell);
+  display: grid; grid-template-rows: auto 1fr;
+  z-index: 10;
+  box-shadow: -12px 0 30px rgba(0, 0, 0, 0.35);
+}
+.debug-head { padding: 1rem 6rem 0.75rem 1.25rem; border-bottom: 1px solid var(--swell); position: relative; }
+.debug-head h2 { margin: 0; font: 600 0.9rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; }
+.debug-head p { margin: 0.25rem 0 0; color: var(--fog); font-size: 0.85rem; }
+.debug-head button { position: absolute; top: 0.9rem; right: 1rem; }
+.debug-body { overflow-y: auto; padding: 0.75rem 1.25rem 2rem; font-size: 0.85rem; }
+
+.turn { border: 1px solid var(--swell); border-radius: var(--radius); padding: 0.75rem; margin-bottom: 0.75rem; }
+.turn-head { display: flex; justify-content: space-between; gap: 1rem; font-family: var(--mono); }
+.turn-head .input { color: var(--spray); overflow-wrap: anywhere; }
+.turn-head .total { color: var(--fog); white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0; }
+.chip { font: 0.7rem var(--mono); border: 1px solid var(--swell); border-radius: 99px; padding: 0.05rem 0.5rem; color: var(--fog); }
+.chip.warn { border-color: var(--rust); color: var(--rust); }
+.checks { list-style: none; margin: 0.25rem 0; padding: 0; font-family: var(--mono); font-size: 0.8rem; }
+.checks li { padding: 0.15rem 0; }
+.checks .ok::before { content: "✓ "; color: var(--sea-green); }
+.checks .no::before { content: "✗ "; color: var(--rust); }
+.checks .why { color: var(--rust); }
+.timings { display: grid; grid-template-columns: 4.5rem 1fr 4rem; gap: 0.2rem 0.5rem; align-items: center; font: 0.75rem var(--mono); color: var(--fog); margin-top: 0.5rem; }
+.bar { height: 6px; background: var(--lamp-dim); border-radius: 3px; }
+.bar.model { background: var(--lamp); }
+details { margin-top: 0.4rem; }
+summary { cursor: pointer; color: var(--fog); font: 0.75rem var(--mono); }
+pre {
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  background: #0b1317; border: 1px solid var(--swell); border-radius: 4px;
+  padding: 0.5rem; margin: 0.35rem 0 0; font: 0.75rem/1.45 var(--mono); color: #b9c7c5;
+  max-height: 260px; overflow-y: auto;
+}
+
+/* --------------------------------------------------------------- dialogs */
+
+dialog {
+  background: var(--squall); color: var(--spray);
+  border: 1px solid var(--swell); border-radius: var(--radius);
+  padding: 0; width: min(420px, 92vw);
+}
+dialog::backdrop { background: rgba(5, 10, 13, 0.6); }
+.dialog { padding: 1.25rem; display: grid; gap: 0.6rem; }
+.dialog h2 { margin: 0; font: 400 1.35rem var(--display); }
+.dialog label { font-size: 0.85rem; color: var(--fog); }
+.dialog input { background: var(--storm); border: 1px solid var(--swell); border-radius: var(--radius); padding: 0.4rem 0.6rem; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.4rem; }
+.saves { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.saves button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 1rem; }
+.saves .meta { color: var(--fog); font-size: 0.8rem; }
+
+.toast {
+  position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%);
+  background: var(--spray); color: var(--storm);
+  padding: 0.45rem 1rem; border-radius: var(--radius); font-weight: 700; z-index: 20;
+}
+
+@keyframes flicker { 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  .panel { order: -1; }
+  .topbar { flex-wrap: wrap; }
+}
