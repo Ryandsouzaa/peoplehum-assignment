@@ -67,7 +67,7 @@ class Resolver:
         return list(dict.fromkeys(partial))
 
     def _resolve_item(
-        self, phrase: str, scopes: list[list[str]], state: GameState
+        self, phrase: str, scopes: list[list[str]], recent_item: str | None
     ) -> tuple[str | None, list[str]]:
         """Return (item_id, []) when clear, or (None, candidates) when ambiguous.
 
@@ -76,8 +76,8 @@ class Resolver:
         """
         cleaned = normalize_phrase(phrase)
         if phrase.strip().lower() in PRONOUNS or cleaned in PRONOUNS or cleaned == "":
-            if state.last_item:
-                return state.last_item, []
+            if recent_item:
+                return recent_item, []
             return None, []
         if phrase in self.world.items:
             return phrase, []
@@ -152,12 +152,16 @@ class Resolver:
         model; it enables the guessed-ID safety net above.
         """
         resolution = Resolution()
+        # "it" means the last item handled, including earlier in this same
+        # command: "pick up the herb and eat it".
+        recent_item = state.last_item
         for index, raw in enumerate(raw_actions):
             args: dict[str, str] = {}
             here, carried = state.items_here(), list(state.inventory)
             stock = list(state.shop_stock) if state.room == self.world.shopkeeper.room else []
 
             def item_slot(slot: str, scopes: list[list[str]], guard_scope: list[str]) -> bool:
+                nonlocal recent_item
                 phrase = getattr(raw, slot)
                 if phrase is None:
                     return True
@@ -166,7 +170,7 @@ class Resolver:
                     if direction or normalize_phrase(phrase) in DOOR_WORDS:
                         args[slot] = direction or "door"
                         return True
-                item_id, candidates = self._resolve_item(phrase, scopes, state)
+                item_id, candidates = self._resolve_item(phrase, scopes, recent_item)
                 if item_id and model_input and item_id == phrase:
                     candidates = self.ambiguous_with_input(item_id, model_input, guard_scope) or []
                     if candidates:
@@ -176,6 +180,8 @@ class Resolver:
                     resolution.clarification = self._question(raw_actions, index, slot, phrase, candidates)
                     return False
                 args[slot] = item_id
+                if item_id in self.world.items:
+                    recent_item = item_id
                 return True
 
             kind = raw.type
