@@ -230,3 +230,12 @@ def test_narration_that_reasons_out_loud_is_replaced(tmp_path):
     assert "We are to" not in body["narration"]
     assert trace["narration_source"] == "template_fallback"
     assert "reasoned out loud" in trace["narration_rejected"]
+
+
+def test_strip_thinking_handles_every_shape_seen():
+    from app.llm.client import strip_thinking
+    assert strip_thinking("<think>hmm</think>red") == "red"
+    assert strip_thinking("<think>cut off before the answer") == ""
+    # Seen on Ollama with reasoning_effort "none": the opening tag is missing.
+    assert strip_thinking("We are to name one colour.\n</think>\n\nred") == "red"
+    assert strip_thinking('{"narration": "You climb."}') == '{"narration": "You climb."}'

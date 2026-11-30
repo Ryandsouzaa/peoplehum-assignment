@@ -49,7 +49,15 @@ class LLMReply:
 
 
 def strip_thinking(text: str) -> str:
-    return THINK_BLOCK.sub("", text or "").strip()
+    """Remove <think>...</think> blocks, and reasoning cut off by a stray </think>.
+
+    With reasoning_effort "none", Ollama drops the opening <think> tag, so a
+    model that reasons anyway can produce "We are to...</think>\n\nred".
+    """
+    text = THINK_BLOCK.sub("", text or "")
+    if "</think>" in text.lower():
+        text = text[text.lower().rindex("</think>") + len("</think>"):]
+    return text.strip()
 
 
 class LLMClient:
