@@ -1,0 +1,61 @@
+# 60 turns of ordinary play, used to check that latency stays flat (NFR-3).
+look around
+take the rope
+go up
+what am I carrying?
+go north
+examine the suit of armor
+go east
+ask Marlo about the weather
+go west
+go south
+drop the rope
+go down
+look at the barrels
+take the rope
+go up
+go down
+look around
+take the rope
+go up
+what am I carrying?
+go north
+examine the suit of armor
+go east
+ask Marlo about the weather
+go west
+go south
+drop the rope
+go down
+look at the barrels
+take the rope
+go up
+go down
+look around
+take the rope
+go up
+what am I carrying?
+go north
+examine the suit of armor
+go east
+ask Marlo about the weather
+go west
+go south
+drop the rope
+go down
+look at the barrels
+take the rope
+go up
+go down
+look around
+take the rope
+go up
+what am I carrying?
+go north
+examine the suit of armor
+go east
+ask Marlo about the weather
+go west
+go south
+drop the rope
+go down
