@@ -124,6 +124,8 @@ class Player:
         thinking += trace.get("narrator_thinking_chars", 0)
         if thinking:
             self.sources["turns_where_the_model_still_thought"] += 1
+        if trace.get("narration_completed_with"):
+            self.sources["narration_completed_with_engine_sentence"] += 1
 
 
 def load_sessions(path: Path) -> dict[str, list[dict]]:
