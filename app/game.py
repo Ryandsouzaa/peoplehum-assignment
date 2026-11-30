@@ -27,7 +27,13 @@ from app.engine.world import World
 from app.hints import HintFinder
 from app.llm.client import LLMClient, LLMError, LLMUnavailable
 from app.llm.context import previous_turn_summary, scene_summary
-from app.llm.narrator import ModelNarrator, NarrationInput, TemplateNarrator, check_narration
+from app.llm.narrator import (
+    ModelNarrator,
+    NarrationInput,
+    TemplateNarrator,
+    check_narration,
+    complete_narration,
+)
 from app.llm.parser import ModelParser, build_user_message
 from app.llm.rule_parser import RuleParser
 from app.llm.schema import ParseResult
@@ -236,6 +242,9 @@ class Game:
             trace["narration_source"] = "template_fallback"
             return template
         trace["narration_source"] = "model"
+        text, added = complete_narration(text, data)
+        if added:
+            trace["narration_completed_with"] = added
         return text
 
     # ------------------------------------------------------------- results
