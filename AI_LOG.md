@@ -1,0 +1,67 @@
+# AI usage log
+
+<!-- TODO before submitting: read every section, make it true in your own words,
+     and fill in the parts marked TODO. Reviewers value candour over polish. -->
+
+## Tools used
+
+| Tool | What for |
+|---|---|
+| Claude (Anthropic), in the claude.ai app with code tools | Most of the code, tests, eval sessions and first drafts of the docs, working in a cloud workspace from my instructions. It ran the tests, the mock eval and a headless browser itself. |
+| Ollama with `qwen3:4b` | The game's runtime model, and the `make eval` run. <!-- TODO: say where you ran it (your laptop, or Colab) --> |
+| <!-- TODO: anything else, e.g. ChatGPT, Copilot --> | |
+
+**How I worked with it.** I gave it the brief and my constraints (Python and
+FastAPI, a good UI, clean commits, PR-sized chunks), and we agreed the plan:
+rule engine before UI, no agent framework, the model only suggests actions.
+<!-- TODO: describe how you reviewed the code: what you read line by line,
+     what you changed, what you asked it to explain. -->
+
+## Example prompts
+
+1. *"This is an assessment… we have to write clean, understandable code that
+   is easily understood to the AI or human assessing it with good commit
+   messages. Multiple clean commits and PRs need to be there but not
+   unnecessary ones."* (the opening brief, with the PDF attached)
+2. *"The PDF and instructions are the only thing given… we gotta assume with
+   the things given to us and make the project."* This led to writing
+   `world.yaml` and `RULES.md` ourselves, recorded in DECISIONS.md §10.
+3. *"I feel we can use agent frameworks as that will make our project
+   better."* Claude argued against it for a fixed two-call pipeline and
+   suggested Pydantic plus a thin client instead; I agreed. See DECISIONS.md §2.
+4. <!-- TODO: add 1–2 of your own prompts, e.g. asking it to explain a module,
+     or a change you requested after reviewing. -->
+
+## Where the AI was wrong, and how it was caught
+
+1. **A commit that couldn't pass its own tests.** The shared test setup
+   (`tests/conftest.py`), which imports the rule engine, went into the
+   world-loader commit, one commit before the engine existed. Caught by
+   checking `git show --stat` on each commit; the two commits were rebuilt so
+   each is self-contained.
+2. **A hint that gave hope where there was none.** The first hint search went
+   all the way to the win and took ~8 s. The faster rewrite searched only to
+   the next milestone, and told a player with 1 health in the greenhouse to
+   "head east" when the game could no longer be won. Caught by a test written
+   for exactly that case. Fixed by chaining one short search per milestone
+   up to the win (worst case ~0.1 s).
+3. **"Take the oil lamp and the rope" only took the lamp.** The rule parser
+   dropped objects that followed "and". Found by play-testing through the API
+   in mock mode.
+4. **"Pick up the herb and eat it" asked what "it" meant.** The resolver
+   looked up "it" before the take had run. Found while hand-writing the eval
+   sessions.
+5. **The debug panel was always open and covered the page.** A CSS rule
+   (`.debug { display: grid }`) overrode the `hidden` attribute. Caught by a
+   headless-browser test whose click on the toggle failed.
+6. **The eval numbers were too good to be true.** After the parser was tuned
+   on the sample sessions it scored 1.00 there. Rather than report that, we
+   wrote 20 held-out turns and didn't tune on them: 0.60. Both numbers are in
+   the README.
+7. <!-- TODO: add anything you caught yourself while reviewing or running it
+     on your machine, e.g. a Windows setup problem, or a qwen3:4b behaviour. -->
+
+## Hours spent
+
+<!-- TODO: your honest total, e.g. "about 9 hours: 1 planning, 3 engine and
+     tests, 2 model pipeline and evals, 2 UI, 1 docs and video". -->
