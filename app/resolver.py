@@ -1,0 +1,259 @@
+"""Turn the player's words into world IDs, in code, and detect ambiguity (FR-13).
+
+The parser copies the player's words ("lamp", "the key", "it"). This module
+decides what they refer to, using what is actually in scope right now:
+  - "take lamp" in a room with two lamps -> ask which one (R8.3)
+  - "it" -> the last item the player handled, or ask if there isn't one
+  - "head to the kitchen" -> the exit that leads there
+
+Doing this in code instead of trusting the model means the game never guesses
+on the player's behalf, and the logic is unit-testable.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from app.engine.actions import Action
+from app.engine.state import GameState, PendingClarification
+from app.engine.vocab import DOOR_WORDS, ROOM_WORDS, normalize_direction
+from app.engine.world import World
+from app.llm.schema import RawAction
+
+ARTICLES = {"the", "a", "an", "some", "my", "your", "that", "this", "those", "these", "one", "ones"}
+PRONOUNS = {"it", "them", "that", "this", "that one", "this one", "the one"}
+# Room-name words too generic to identify a room on their own.
+GENERIC_ROOM_WORDS = {"old", "the", "room", "great", "dry", "winding", "damp", "s", "marlo's"}
+
+
+def normalize_phrase(phrase: str | None) -> str:
+    if not phrase:
+        return ""
+    phrase = phrase.lower().replace("_", " ").replace("’", "'")
+    phrase = re.sub(r"[^a-z0-9' ]", " ", phrase)
+    words = [w for w in phrase.split() if w not in ARTICLES]
+    return " ".join(words)
+
+
+@dataclass
+class Resolution:
+    actions: list[Action] = field(default_factory=list)
+    clarification: PendingClarification | None = None
+    notes: list[str] = field(default_factory=list)  # for the debug panel
+
+
+class Resolver:
+    def __init__(self, world: World):
+        self.world = world
+
+    # ---------------------------------------------------------------- items
+
+    def match_items(self, phrase: str, candidates: list[str]) -> list[str]:
+        """Items in `candidates` the phrase could mean, best matches only."""
+        phrase = normalize_phrase(phrase)
+        if not phrase:
+            return []
+        exact = [i for i in candidates if phrase in {normalize_phrase(n) for n in self.world.items[i].names}]
+        if exact:
+            return list(dict.fromkeys(exact))
+        words = set(phrase.split())
+        partial = []
+        for item_id in candidates:
+            for name in self.world.items[item_id].names:
+                if words <= set(normalize_phrase(name).split()):
+                    partial.append(item_id)
+                    break
+        return list(dict.fromkeys(partial))
+
+    def _resolve_item(
+        self, phrase: str, scopes: list[list[str]], state: GameState
+    ) -> tuple[str | None, list[str]]:
+        """Return (item_id, []) when clear, or (None, candidates) when ambiguous.
+
+        An unrecognisable phrase comes back unchanged as the "id", so the
+        engine rejects it with unknown_item rather than us guessing.
+        """
+        cleaned = normalize_phrase(phrase)
+        if phrase.strip().lower() in PRONOUNS or cleaned in PRONOUNS or cleaned == "":
+            if state.last_item:
+                return state.last_item, []
+            return None, []
+        if phrase in self.world.items:
+            return phrase, []
+        for scope in scopes:
+            matches = self.match_items(phrase, scope)
+            if len(matches) == 1:
+                return matches[0], []
+            if len(matches) > 1:
+                return None, matches
+        everywhere = self.match_items(phrase, list(self.world.items))
+        if everywhere:
+            return everywhere[0], []  # not in scope; the engine will say it isn't here
+        return phrase.strip().lower().replace(" ", "_"), []
+
+    def ambiguous_with_input(
+        self, item_id: str, player_input: str, scope: list[str]
+    ) -> list[str] | None:
+        """Safety net for when a model answers with an ID the player didn't pin down.
+
+        If the player's words only name things that several in-scope items
+        share ("lamp" with an oil lamp and a brass lamp here), and nothing that
+        is unique to the chosen item, the choice was a guess.
+        """
+        if item_id not in scope:
+            return None
+        text = " " + normalize_phrase(player_input) + " "
+        others = [i for i in scope if i != item_id]
+        chosen_names = {normalize_phrase(n) for n in self.world.items[item_id].names}
+        unique_hit = shared_hit = False
+        rivals: set[str] = set()
+        for name in chosen_names:
+            if not name or f" {name} " not in text:
+                continue
+            sharing = [o for o in others if name in {normalize_phrase(n) for n in self.world.items[o].names}]
+            if sharing:
+                shared_hit = True
+                rivals.update(sharing)
+            else:
+                unique_hit = True
+        if shared_hit and not unique_hit:
+            return [item_id, *sorted(rivals)]
+        return None
+
+    # ---------------------------------------------------------------- rooms
+
+    def resolve_room(self, phrase: str, state: GameState) -> str:
+        """Map 'the kitchen', 'tower', 'shop' to a room ID, preferring adjacent rooms."""
+        cleaned = normalize_phrase(phrase)
+        if cleaned.replace(" ", "_") in self.world.rooms:
+            return cleaned.replace(" ", "_")
+        adjacent = list(dict.fromkeys(self.world.room(state.room).exits.values()))
+        npc = self.world.shopkeeper
+        candidates: list[str] = []
+        for room_id in adjacent + [r for r in self.world.rooms if r not in adjacent]:
+            room = self.world.room(room_id)
+            words = set(normalize_phrase(room.name).split()) - GENERIC_ROOM_WORDS
+            words.add(room_id.split("_")[0])
+            if room_id == npc.room:
+                words |= {"shop", "store", "nook"} | {normalize_phrase(n) for n in npc.names}
+            if cleaned == normalize_phrase(room.name) or set(cleaned.split()) & words:
+                candidates.append(room_id)
+        return candidates[0] if candidates else cleaned.replace(" ", "_")
+
+    # --------------------------------------------------------------- actions
+
+    def resolve(
+        self, raw_actions: list[RawAction], state: GameState, model_input: str | None = None
+    ) -> Resolution:
+        """Resolve every action. Stops at the first ambiguity and returns a question.
+
+        `model_input` is the player's text when the actions came from the
+        model; it enables the guessed-ID safety net above.
+        """
+        resolution = Resolution()
+        for index, raw in enumerate(raw_actions):
+            args: dict[str, str] = {}
+            here, carried = state.items_here(), list(state.inventory)
+            stock = list(state.shop_stock) if state.room == self.world.shopkeeper.room else []
+
+            def item_slot(slot: str, scopes: list[list[str]], guard_scope: list[str]) -> bool:
+                phrase = getattr(raw, slot)
+                if phrase is None:
+                    return True
+                if raw.type == "use" and slot == "target":
+                    direction = normalize_direction(phrase)
+                    if direction or normalize_phrase(phrase) in DOOR_WORDS:
+                        args[slot] = direction or "door"
+                        return True
+                item_id, candidates = self._resolve_item(phrase, scopes, state)
+                if item_id and model_input and item_id == phrase:
+                    candidates = self.ambiguous_with_input(item_id, model_input, guard_scope) or []
+                    if candidates:
+                        resolution.notes.append(f"model chose {item_id} but the input could mean {candidates}")
+                        item_id = None
+                if item_id is None:
+                    resolution.clarification = self._question(raw_actions, index, slot, phrase, candidates)
+                    return False
+                args[slot] = item_id
+                return True
+
+            kind = raw.type
+            ok = True
+            if kind == "move":
+                direction = normalize_direction(raw.direction) or normalize_direction(raw.room)
+                if direction:
+                    args["direction"] = direction
+                elif raw.room:
+                    args["room"] = self.resolve_room(raw.room, state)
+                elif raw.direction:
+                    args["direction"] = raw.direction.lower()
+            elif kind == "take":
+                ok = item_slot("item", [here, stock, carried], here)
+            elif kind == "drop":
+                ok = item_slot("item", [carried, here], carried)
+            elif kind == "use":
+                ok = item_slot("item", [carried, here], carried + here) and item_slot(
+                    "target", [here, carried], here + carried)
+            elif kind == "look":
+                if raw.target:
+                    target = normalize_phrase(raw.target)
+                    if target in ROOM_WORDS or normalize_direction(target):
+                        args["target"] = normalize_direction(target) or target
+                    elif self._npc_id(target):
+                        args["target"] = self._npc_id(target)
+                    else:
+                        ok = item_slot("target", [here, carried, stock], here + carried + stock)
+            elif kind in ("talk", "trade"):
+                args["npc"] = self._npc_id(raw.npc) or (normalize_phrase(raw.npc).replace(" ", "_") or self.world.shopkeeper.id)
+                if kind == "talk":
+                    args["message"] = (raw.message or "").strip()[:300]
+                else:
+                    mode = (raw.mode or "").strip().lower()
+                    args["mode"] = {"purchase": "buy", "sale": "sell"}.get(mode, mode)
+                    scopes = [stock, carried] if args["mode"] == "buy" else [carried, stock]
+                    ok = item_slot("item", scopes, scopes[0])
+            if not ok:
+                return resolution
+            resolution.actions.append(Action(type=kind, args=args))
+        return resolution
+
+    def _npc_id(self, phrase: str | None) -> str | None:
+        npc = self.world.shopkeeper
+        cleaned = normalize_phrase(phrase)
+        if not cleaned:
+            return None
+        if cleaned in {normalize_phrase(n) for n in npc.names} or npc.id in cleaned.split():
+            return npc.id
+        return None
+
+    def _question(
+        self, raw_actions: list[RawAction], index: int, slot: str, phrase: str, candidates: list[str]
+    ) -> PendingClarification:
+        if candidates:
+            names = [f"the {self.world.items[c].name}" for c in candidates]
+            question = f"Which do you mean: {', '.join(names[:-1])} or {names[-1]}?"
+        else:
+            question = f"What do you mean by \"{phrase}\"?"
+        return PendingClarification(
+            question=question,
+            original_input="",
+            action_type=raw_actions[index].type,
+            slot=slot,
+            candidates=candidates,
+            raw_actions=[a.model_dump(exclude_none=True) for a in raw_actions],
+            index=index,
+        )
+
+    def answer_clarification(self, pending: PendingClarification, answer: str) -> list[RawAction] | None:
+        """If the answer names exactly one candidate, rebuild the original actions with it."""
+        if not pending.candidates or len(normalize_phrase(answer).split()) > 5:
+            return None
+        cleaned = normalize_phrase(re.sub(r"\b(i mean|i meant|the one|one)\b", " ", answer.lower()))
+        matches = self.match_items(cleaned, pending.candidates) if cleaned else []
+        if len(matches) != 1:
+            return None
+        raw = [RawAction.model_validate(a) for a in pending.raw_actions]
+        setattr(raw[pending.index], pending.slot, matches[0])
+        return raw
+

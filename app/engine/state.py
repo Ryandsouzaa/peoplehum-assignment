@@ -32,12 +32,14 @@ class PendingClarification(BaseModel):
     """A question the game asked last turn and is waiting on (R8.3)."""
 
     question: str
-    original_input: str
-    # The action we were trying to build, with the ambiguous slot left open.
-    action_type: str
-    slot: str
-    candidates: list[str]
-    partial_args: dict[str, str] = Field(default_factory=dict)
+    original_input: str = ""
+    # The parsed actions from the unclear command, so an answer like "the
+    # brass one" can fill the open slot and run the whole command.
+    raw_actions: list[dict] = Field(default_factory=list)
+    index: int = 0
+    action_type: str = ""
+    slot: str = ""
+    candidates: list[str] = Field(default_factory=list)
 
 
 class GameState(BaseModel):
