@@ -115,3 +115,11 @@ def test_unmentioned_outcomes_are_added(engine, state):
     assert added == ["rope"]
     assert text.endswith("You take the rope.")
     assert complete_narration("You take the lamp and the coil of rope.", data)[1] == []
+
+
+def test_narrator_is_told_where_the_player_came_from(engine, state):
+    """Real output said 'leaving the kitchen' when the player had just arrived there."""
+    data = turn(engine, state, act("take", item="oil_lamp"), act("move", direction="up"))
+    prompt = build_messages(data)[1]["content"]
+    assert "THE PLAYER WALKED: Damp Cellar -> Old Kitchen" in prompt
+    assert "ITEMS PICKED UP BEFORE LEAVING DAMP CELLAR: oil lamp" in prompt

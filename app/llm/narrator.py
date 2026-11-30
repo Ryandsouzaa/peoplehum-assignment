@@ -58,6 +58,7 @@ Write the next moment of the story for the player:
 - 1 to 4 short sentences, at most 80 words. Vivid but brief.
 - Describe EXACTLY the outcomes listed under OUTCOMES, in order. If an outcome says FAILED, it did not happen: describe the obstacle in-world (a locked door, full hands, an empty purse) without technical words, codes or the word "error".
 - Never mention items, exits, people, numbers or events that are not in the facts given. Never invent rewards or new objects.
+- If THE PLAYER WALKED, describe leaving the first room and arriving in the last; things picked up before leaving were picked up in the first room.
 - Only items under CHANGED HANDS were picked up, dropped, bought, sold or used this turn; mention each of them. Items LYING HERE stay where they are: the player has not touched them.
 - Health, coins and prices must match the facts exactly if you mention them.
 - Only say the game is won or lost if STATUS says so.
@@ -84,6 +85,13 @@ def _facts(data: NarrationInput) -> str:
     moved = any(e["kind"] == "moved" for r in data.results for e in r.events)
     looked = any(r.action.type == "look" and r.valid and not r.action.args.get("target") for r in data.results)
     lines.append("")
+    journey = [e for r in data.results for e in r.events if e["kind"] == "moved"]
+    if journey:
+        rooms = [world.room(journey[0]["from"]).name] + [world.room(e["to"]).name for e in journey]
+        lines.append(f"THE PLAYER WALKED: {' -> '.join(rooms)} (they are now in the last one)")
+        start_items = [world.items[i].name for i in data.before.items_here() if i in involved_items(data)]
+        if start_items:
+            lines.append(f"ITEMS PICKED UP BEFORE LEAVING {rooms[0].upper()}: {', '.join(start_items)}")
     lines.append(f"PLAYER IS IN: {room.name}")
     if moved or looked:
         lines.append(f"SCENE: {room.description}")
