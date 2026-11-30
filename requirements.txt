@@ -1,0 +1,10 @@
+# Runtime
+fastapi>=0.110,<1.0
+uvicorn>=0.29
+httpx>=0.27
+pydantic>=2.6,<3
+PyYAML>=6.0
+python-dotenv>=1.0
+
+# Tests and evals
+pytest>=8.0
