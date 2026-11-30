@@ -1,0 +1,23 @@
+# docker compose up  ->  http://localhost:8000
+# Uses Ollama running on the host by default. For no model at all:
+#   MOCK_LLM=1 docker compose up
+services:
+  app:
+    build: .
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b}
+      LLM_API_KEY: ${LLM_API_KEY:-none}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-20}
+      TURN_TIMEOUT_S: ${TURN_TIMEOUT_S:-28}
+      MOCK_LLM: ${MOCK_LLM:-0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - game-data:/app/data
+      - ./logs:/app/logs
+
+volumes:
+  game-data:
