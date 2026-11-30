@@ -53,6 +53,7 @@ class Settings:
     llm_model: str
     llm_api_key: str
     llm_timeout_s: float
+    turn_timeout_s: float
     llm_disable_thinking: bool
     mock_llm: bool
 
@@ -79,7 +80,8 @@ def load_settings() -> Settings:
         llm_base_url=os.getenv("LLM_BASE_URL", "http://localhost:11434/v1").rstrip("/"),
         llm_model=os.getenv("LLM_MODEL", "qwen3:4b"),
         llm_api_key=os.getenv("LLM_API_KEY", "none"),
-        llm_timeout_s=_env_float("LLM_TIMEOUT_S", 25.0),
+        llm_timeout_s=_env_float("LLM_TIMEOUT_S", 20.0),
+        turn_timeout_s=_env_float("TURN_TIMEOUT_S", 28.0),
         llm_disable_thinking=_env_bool("LLM_DISABLE_THINKING", True),
         mock_llm=_env_bool("MOCK_LLM", False),
         world_path=_env_path("WORLD_PATH", PROJECT_ROOT / "world.yaml"),
