@@ -217,3 +217,26 @@ def test_quantities_and_plurals_still_name_the_item(resolver, state):
     state.room = "shop"
     result = resolver.resolve([raw(type="trade", npc="marlo", item="10 iron keys", mode="buy")], state)
     assert result.actions[0].args["item"] == "iron_key"
+
+
+def test_prompt_examples_are_valid_and_in_schema_field_order():
+    """Constrained decoding forces the schema's field order; examples must match it.
+
+    A mismatch made every trade lose its item in the first real eval.
+    """
+    import json
+
+    from app.llm.parser import SYSTEM_PROMPT
+    from app.llm.schema import ARG_FIELDS
+
+    order = ("type",) + ARG_FIELDS
+    examples = SYSTEM_PROMPT.split("EXAMPLES:")[1]
+    checked = 0
+    for line in examples.splitlines():
+        if line.startswith("{"):
+            reply = validate_reply(line)
+            for action in json.loads(line)["actions"]:
+                assert list(action) == sorted(action, key=order.index), action
+                checked += 1
+            assert reply.intent in ("act", "clarify", "none")
+    assert checked >= 10
