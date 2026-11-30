@@ -205,6 +205,26 @@ def play_lines(player: Player, world: WorldFacts, path: Path, label: str) -> tup
     return state, latencies, violations
 
 
+def warm_up_model(timeout_s: float = 300) -> None:
+    """Load the model before timing anything.
+
+    Ollama unloads an idle model after 5 minutes, and reloading qwen3:4b can
+    take minutes, far over the game's per-call timeout. One untimed call with
+    a long timeout here means the eval measures turns, not model loading.
+    """
+    from app.config import load_settings
+
+    settings = load_settings()
+    print(f"loading {settings.llm_model} (can take a few minutes the first time) ...", flush=True)
+    try:
+        httpx.post(f"{settings.llm_base_url}/chat/completions", timeout=timeout_s,
+                   headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                   json={"model": settings.llm_model, "max_tokens": 1,
+                         "messages": [{"role": "user", "content": "hi"}]})
+    except httpx.HTTPError as exc:
+        print(f"  warm-up failed ({exc.__class__.__name__}); the preflight below will explain", flush=True)
+
+
 def preflight(player: Player) -> None:
     """Fail fast with a clear message if the model isn't reachable."""
     session, _ = player.new("preflight")
@@ -253,6 +273,8 @@ def main() -> None:
         info = player.http.get("/api/info").json()
         model = info.get("model") or "mock (MOCK_LLM=1, no model)"
         print(f"evaluating {base_url} with {model}", flush=True)
+        if info.get("mode") != "mock":
+            warm_up_model()
         preflight(player)
 
         sample = play_scripted(player, world, EVAL_DIR / "sample_sessions.jsonl", "sample")
