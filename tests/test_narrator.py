@@ -71,3 +71,21 @@ def test_tidy_strips_labels_and_quotes():
 def test_fixtures_may_be_mentioned_as_scenery(engine, state):
     data = turn(engine, state, act("look"))
     assert check_narration("Far above, the cold beacon waits for its flame.", data) is None
+
+
+def test_unwrap_narration_handles_json_plain_and_cut_off():
+    from app.llm.narrator import unwrap_narration
+    assert unwrap_narration('{"narration": "You climb."}') == "You climb."
+    assert unwrap_narration("You climb.") == "You climb."
+    assert unwrap_narration('{"narration": "You climb the stai') == "You climb the stai"
+
+
+def test_thinking_aloud_is_rejected(engine, state):
+    data = turn(engine, state, act("look"))
+    assert "reasoned out loud" in check_narration("Let me describe the cellar for the user.", data)
+
+
+def test_marlo_may_say_let_me_in_dialogue(engine, state):
+    state.room = "shop"
+    data = turn(engine, state, act("talk", npc="marlo", message="hello"))
+    assert check_narration('Marlo grins. "Let me show you my wares!"', data) is None

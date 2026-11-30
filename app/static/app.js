@@ -343,6 +343,9 @@ function renderTrace(turn) {
   if (t.parse_source) chip(`parsed by: ${t.parse_source.replaceAll("_", " ")}`, t.parse_source === "rules_fallback");
   if (t.narration_source) chip(`narration: ${t.narration_source.replaceAll("_", " ")}`, t.narration_source === "template_fallback");
   if (turn.response?.needs_clarification) chip("asked a question");
+  const parserThinking = (t.parser_attempts || []).reduce((sum, a) => sum + (a.thinking_chars || 0), 0);
+  if (parserThinking) chip(`parser thought ${parserThinking} chars`, true);
+  if (t.narrator_thinking_chars) chip(`narrator thought ${t.narrator_thinking_chars} chars`, true);
   if (t.invariant_violations) chip("invariant check refused this turn", true);
   card.append(chips);
 

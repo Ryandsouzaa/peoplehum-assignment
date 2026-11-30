@@ -6,8 +6,13 @@ timeout and how failures are classified.
 
 - Connection errors, timeouts and 5xx responses raise `LLMUnavailable`; the
   API turns that into a 503 and the game state is left untouched (NFR-4).
-- Qwen3's "thinking" is turned off with its /no_think switch, and any
-  <think>...</think> block that still appears is stripped before parsing.
+- Qwen3's "thinking" is switched off two ways: the /no_think soft switch
+  (older Qwen3) and reasoning_effort "none" (honoured by Ollama for newer
+  Qwen3 builds that ignore /no_think). Any <think>...</think> block that
+  still appears is stripped, and thinking returned in a separate field is
+  ignored and only counted.
+- Optional features (json_schema output, reasoning_effort) are dropped
+  automatically if a server rejects them with a 400.
 """
 
 from __future__ import annotations
@@ -38,6 +43,9 @@ class LLMReply:
     raw: str
     latency_ms: float
     usage: dict[str, Any] = field(default_factory=dict)
+    # Characters of thinking the server returned separately (e.g. Ollama's
+    # "reasoning" field). Should be 0; shown in the debug panel.
+    thinking_chars: int = 0
 
 
 def strip_thinking(text: str) -> str:
@@ -52,9 +60,10 @@ class LLMClient:
             headers={"Authorization": f"Bearer {settings.llm_api_key}"},
             transport=transport,
         )
-        # Some OpenAI-compatible servers don't support json_schema output. If
-        # one rejects it, we fall back to plain JSON mode for the rest of the run.
+        # Optional request features. Servers differ, so if one rejects a
+        # feature with a 400 we drop it and remember for the rest of the run.
         self._json_schema_supported = True
+        self._reasoning_effort_supported = True
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -67,34 +76,20 @@ class LLMClient:
         max_tokens: int,
         timeout_s: float,
         json_schema: dict[str, Any] | None = None,
+        schema_name: str = "reply",
     ) -> LLMReply:
         messages = [dict(m) for m in messages]
         if self.settings.llm_disable_thinking:
-            # Qwen3's documented soft switch; other models ignore it.
+            # Qwen3's soft switch. Newer Qwen3 builds ignore it; see below.
             messages[-1]["content"] = messages[-1]["content"] + "\n/no_think"
 
-        payload: dict[str, Any] = {
-            "model": self.settings.llm_model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-            "stream": False,
-        }
-        if json_schema is not None:
-            if self._json_schema_supported:
-                payload["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {"name": "game_actions", "schema": json_schema},
-                }
-            else:
-                payload["response_format"] = {"type": "json_object"}
-
         started = time.perf_counter()
-        response = await self._post(payload, timeout_s)
-        if response.status_code == 400 and json_schema is not None and self._json_schema_supported:
-            self._json_schema_supported = False
-            payload["response_format"] = {"type": "json_object"}
-            response = await self._post(payload, max(1.0, timeout_s - (time.perf_counter() - started)))
+        for _ in range(3):  # at most: as built, without json_schema, without reasoning_effort
+            payload = self._payload(messages, temperature, max_tokens, json_schema, schema_name)
+            remaining = max(1.0, timeout_s - (time.perf_counter() - started))
+            response = await self._post(payload, remaining)
+            if response.status_code != 400 or not self._drop_rejected_feature(payload, response.text):
+                break
         latency_ms = (time.perf_counter() - started) * 1000
 
         if response.status_code >= 500:
@@ -103,10 +98,53 @@ class LLMClient:
             raise LLMError(f"model server rejected the request ({response.status_code}): {response.text[:200]}")
         try:
             body = response.json()
-            raw = body["choices"][0]["message"].get("content") or ""
+            message = body["choices"][0]["message"]
+            raw = message.get("content") or ""
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError(f"unexpected response shape: {response.text[:200]}") from exc
-        return LLMReply(text=strip_thinking(raw), raw=raw, latency_ms=latency_ms, usage=body.get("usage") or {})
+        thinking = message.get("reasoning") or message.get("reasoning_content") or ""
+        return LLMReply(text=strip_thinking(raw), raw=raw, latency_ms=latency_ms,
+                        usage=body.get("usage") or {}, thinking_chars=len(thinking))
+
+    def _payload(self, messages, temperature, max_tokens, json_schema, schema_name) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.settings.llm_model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "stream": False,
+        }
+        if self.settings.llm_disable_thinking and self._reasoning_effort_supported:
+            # Ollama honours this for Qwen3 builds that always think. The model
+            # may still reason in plain text, so callers also constrain the
+            # reply with a JSON schema, which leaves no room for it.
+            payload["reasoning_effort"] = "none"
+        if json_schema is not None:
+            if self._json_schema_supported:
+                payload["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": schema_name, "schema": json_schema},
+                }
+            else:
+                payload["response_format"] = {"type": "json_object"}
+        return payload
+
+    def _drop_rejected_feature(self, payload: dict[str, Any], error_text: str) -> bool:
+        """After a 400, turn off an optional feature and say whether there was one to drop.
+
+        The feature the error names goes first; otherwise json_schema, then
+        reasoning_effort, one per retry.
+        """
+        uses_schema = payload.get("response_format", {}).get("type") == "json_schema"
+        uses_reasoning = "reasoning_effort" in payload
+        names_reasoning = "reasoning" in error_text.lower()
+        if uses_reasoning and (names_reasoning or not uses_schema):
+            self._reasoning_effort_supported = False
+            return True
+        if uses_schema:
+            self._json_schema_supported = False
+            return True
+        return False
 
     async def _post(self, payload: dict[str, Any], timeout_s: float) -> httpx.Response:
         try:

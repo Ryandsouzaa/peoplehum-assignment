@@ -218,7 +218,8 @@ class Game:
             raise LLMUnavailable("turn time budget used up before narration")
         t0 = time.perf_counter()
         try:
-            raw, text = await self.model_narrator.narrate(data, min(self.settings.llm_timeout_s, remaining))
+            raw, text, thinking_chars = await self.model_narrator.narrate(
+                data, min(self.settings.llm_timeout_s, remaining))
         except LLMUnavailable:
             raise
         except LLMError as exc:
@@ -228,6 +229,7 @@ class Game:
         finally:
             trace["timings_ms"]["narrate"] = round((time.perf_counter() - t0) * 1000, 1)
         trace["narrator_raw"] = raw
+        trace["narrator_thinking_chars"] = thinking_chars
         problem = check_narration(text, data)
         if problem:
             trace["narration_rejected"] = problem
