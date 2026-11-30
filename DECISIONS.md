@@ -107,17 +107,31 @@ next most common one, inventing objects. Templates alone would be truthful
 but flat; the model makes the world feel alive, and the fallback keeps it
 honest.
 
-## 7. Qwen3 thinking: turned off, and stripped anyway
+## 7. Qwen3 thinking: switched off two ways, constrained by schema, stripped anyway
 
 **Choice.** Every request appends Qwen3's `/no_think` switch to the user
-message (configurable with `LLM_DISABLE_THINKING`), and every reply has any
-`<think>…</think>` block removed before parsing, including an unclosed one.
+message and sends `reasoning_effort: "none"`; both parser and narrator replies
+are constrained by a JSON schema; any `<think>…</think>` block in a reply is
+stripped, and thinking returned in a separate field is ignored and counted.
+`LLM_DISABLE_THINKING=0` turns the switches off.
 
-**Alternatives.** Let it think and strip; rely on the switch alone.
+**What testing showed.** I first relied on `/no_think` alone. On a real
+machine (Ollama, `qwen3:4b`), the model ignored it and thought for ~400
+tokens before a one-sentence answer, which is minutes per call on a CPU.
+`think: false` and `chat_template_kwargs.enable_thinking: false` were ignored
+too. Only `reasoning_effort: "none"` stopped the thinking, but the model then
+reasoned in plain text instead ("We are to name one colour…"). Constraining
+the reply to a JSON schema removes that room: the first token must be `{`.
+
+**Alternatives.** Let it think and strip the result; rely on `/no_think`.
 
 **Why.** Thinking roughly multiplies latency for no gain on such a short,
-structured task, and the turn budget is 30 seconds. Stripping as well costs
-nothing and protects against models or server versions that ignore the switch.
+structured task, and the turn budget is 30 seconds. The narrator's truth
+check also rejects narration that reasons out loud ("the user…", "we are
+to…"), falling back to the template. Servers that reject `reasoning_effort`
+or `json_schema` with a 400 get a retry without it, remembered for the rest
+of the run, so the same code works on Ollama, llama.cpp and vLLM. The debug
+panel and `eval_results.json` show how often the model still thought.
 
 ## 8. State in SQLite, one transaction per turn, saved last
 
