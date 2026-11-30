@@ -43,6 +43,17 @@ class Resolution:
     notes: list[str] = field(default_factory=list)  # for the debug panel
 
 
+@dataclass
+class _Run:
+    """Working data for one call to Resolver.resolve."""
+
+    state: GameState
+    raw_actions: list[RawAction]
+    model_input: str | None
+    recent_item: str | None
+    resolution: Resolution = field(default_factory=Resolution)
+
+
 class Resolver:
     def __init__(self, world: World):
         self.world = world
@@ -154,45 +165,17 @@ class Resolver:
         `model_input` is the player's text when the actions came from the
         model; it enables the guessed-ID safety net above.
         """
-        resolution = Resolution()
-        # "it" means the last item handled, including earlier in this same
-        # command: "pick up the herb and eat it".
-        recent_item = state.last_item
+        run = _Run(state=state, raw_actions=raw_actions, model_input=model_input,
+                   recent_item=state.last_item)
+        here, carried = state.items_here(), list(state.inventory)
+        stock = list(state.shop_stock) if state.room == self.world.shopkeeper.room else []
+
         for index, raw in enumerate(raw_actions):
             args: dict[str, str] = {}
-            here, carried = state.items_here(), list(state.inventory)
-            stock = list(state.shop_stock) if state.room == self.world.shopkeeper.room else []
 
-            def item_slot(slot: str, scopes: list[list[str]], guard_scope: list[str]) -> bool:
-                nonlocal recent_item
-                phrase = getattr(raw, slot)
-                if phrase is None:
-                    return True
-                if raw.type == "use" and slot == "target":
-                    direction = normalize_direction(phrase)
-                    if direction or normalize_phrase(phrase) in DOOR_WORDS:
-                        args[slot] = direction or "door"
-                        return True
-                item_id, candidates = self._resolve_item(phrase, scopes, recent_item)
-                if item_id and model_input and item_id == phrase:
-                    candidates = self.ambiguous_with_input(item_id, model_input, guard_scope) or []
-                    if candidates:
-                        resolution.notes.append(f"model chose {item_id} but the input could mean {candidates}")
-                        item_id = None
-                if item_id is None and raw.type == "use" and slot == "item" and candidates:
-                    # "unlock the door" carrying two keys: if only one of them
-                    # fits a lock in this room, that's the one. Not a guess.
-                    fitting = self._keys_fitting_here(candidates, state)
-                    if len(fitting) == 1:
-                        item_id = fitting[0]
-                        resolution.notes.append(f"{item_id} is the only one of {candidates} that fits a lock here")
-                if item_id is None:
-                    resolution.clarification = self._question(raw_actions, index, slot, phrase, candidates)
-                    return False
-                args[slot] = item_id
-                if item_id in self.world.items:
-                    recent_item = item_id
-                return True
+            def fill(slot: str, scopes: list[list[str]], guard_scope: list[str],
+                     index=index, args=args) -> bool:
+                return self._fill_item(run, index, slot, scopes, guard_scope, args)
 
             kind = raw.type
             ok = True
@@ -205,15 +188,15 @@ class Resolver:
                 elif raw.direction:
                     args["direction"] = raw.direction.lower()
                 else:  # "go" with no destination: ask rather than guess
-                    resolution.clarification = PendingClarification(
+                    run.resolution.clarification = PendingClarification(
                         question="Which way would you like to go?", action_type="move")
-                    return resolution
+                    return run.resolution
             elif kind == "take":
-                ok = item_slot("item", [here, stock, carried], here)
+                ok = fill("item", [here, stock, carried], here)
             elif kind == "drop":
-                ok = item_slot("item", [carried, here], carried)
+                ok = fill("item", [carried, here], carried)
             elif kind == "use":
-                ok = item_slot("item", [carried, here], carried + here) and item_slot(
+                ok = fill("item", [carried, here], carried + here) and fill(
                     "target", [here, carried], here + carried)
             elif kind == "look":
                 if raw.target:
@@ -223,20 +206,55 @@ class Resolver:
                     elif self._npc_id(target):
                         args["target"] = self._npc_id(target)
                     else:
-                        ok = item_slot("target", [here, carried, stock], here + carried + stock)
+                        ok = fill("target", [here, carried, stock], here + carried + stock)
             elif kind in ("talk", "trade"):
-                args["npc"] = self._npc_id(raw.npc) or (normalize_phrase(raw.npc).replace(" ", "_") or self.world.shopkeeper.id)
+                unknown_npc = normalize_phrase(raw.npc).replace(" ", "_")
+                args["npc"] = self._npc_id(raw.npc) or unknown_npc or self.world.shopkeeper.id
                 if kind == "talk":
                     args["message"] = (raw.message or "").strip()[:300]
                 else:
                     mode = (raw.mode or "").strip().lower()
                     args["mode"] = {"purchase": "buy", "sale": "sell"}.get(mode, mode)
                     scopes = [stock, carried] if args["mode"] == "buy" else [carried, stock]
-                    ok = item_slot("item", scopes, scopes[0])
+                    ok = fill("item", scopes, scopes[0])
             if not ok:
-                return resolution
-            resolution.actions.append(Action(type=kind, args=args))
-        return resolution
+                return run.resolution
+            run.resolution.actions.append(Action(type=kind, args=args))
+        return run.resolution
+
+    def _fill_item(self, run: "_Run", index: int, slot: str, scopes: list[list[str]],
+                   guard_scope: list[str], args: dict[str, str]) -> bool:
+        """Resolve one item slot of one action into `args`. False means a question was set."""
+        raw = run.raw_actions[index]
+        phrase = getattr(raw, slot)
+        if phrase is None:
+            return True
+        if raw.type == "use" and slot == "target":
+            direction = normalize_direction(phrase)
+            if direction or normalize_phrase(phrase) in DOOR_WORDS:
+                args[slot] = direction or "door"
+                return True
+        item_id, candidates = self._resolve_item(phrase, scopes, run.recent_item)
+        if item_id and run.model_input and item_id == phrase:
+            candidates = self.ambiguous_with_input(item_id, run.model_input, guard_scope) or []
+            if candidates:
+                run.resolution.notes.append(f"model chose {item_id} but the input could mean {candidates}")
+                item_id = None
+        if item_id is None and raw.type == "use" and slot == "item" and candidates:
+            # "unlock the door" carrying two keys: if only one of them fits a
+            # lock in this room, that's the one. Not a guess.
+            fitting = self._keys_fitting_here(candidates, run.state)
+            if len(fitting) == 1:
+                item_id = fitting[0]
+                run.resolution.notes.append(f"{item_id} is the only one of {candidates} that fits a lock here")
+        if item_id is None:
+            run.resolution.clarification = self._question(run.raw_actions, index, slot, phrase, candidates)
+            return False
+        args[slot] = item_id
+        if item_id in self.world.items:
+            # "it" now means this item, for the rest of the command.
+            run.recent_item = item_id
+        return True
 
     def _keys_fitting_here(self, candidates: list[str], state: GameState) -> list[str]:
         locks = self.world.room(state.room).locked.values()
