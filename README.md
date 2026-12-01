@@ -147,8 +147,8 @@ about 2.5 minutes per turn; see [docs/running-the-model.md](docs/running-the-mod
 | Walkthrough won | no | **yes** | yes |
 | Action accuracy, **held-out** sessions (never tuned on) | 0.75 | **1.00** | |
 | Action accuracy, extra (adversarial) sessions | 0.68 | **0.92** | |
-| Latency p50 / p90 | 2.1 / 2.7 s | **2.4 / 3.0 s** | < 30 s |
-| First 10 vs last 10 turns of a 60-turn session | 2.27 / 2.44 s | **2.37 / 2.60 s** | about equal |
+| Latency p50 / p90 | 2.1 / 2.7 s | **2.1 / 2.5 s** | < 30 s |
+| First 10 vs last 10 turns of a 60-turn session | 2.27 / 2.44 s | **2.19 / 2.21 s** | about equal |
 
 The two remaining failures, both in the adversarial set, are safe:
 
@@ -183,6 +183,30 @@ server couldn't:
   the table"* after taking the oil lamp. The narrator now gets the list of
   what changed hands and the route walked, and the truth check rejects
   handling an item that took no part in the turn.
+
+### Reading every narration
+
+The metrics above score actions and state, not prose, so I also read all 156
+model narrations from the final run (`logs/turns.jsonl`). Many were wrong in
+a way no metric caught: on turns where an action failed, the model often
+invented events ("walk east", with no exit, became *"You lift the lamp
+handle… the oil is gone"*), and while haggling Marlo *"hands you the iron
+key"* though nothing changed hands. The narrator prompt's own style example
+was "You lift the lamp...", which the model kept copying.
+
+Fixed after the final run (narration doesn't change state, so the metrics
+above still hold):
+
+- A turn with a rejected action is narrated from the engine's own sentences.
+  Refusals must be exactly right. (24 of the 156 narrations.)
+- The truth check now catches any name or alias of a portable item after a
+  verb of changing hands ("lift", "hands you", "buy") unless it really changed
+  hands, and "carrying"/"holding" unless it's in the inventory. (34 more
+  would now be replaced by engine text.)
+- The prompt's style example no longer mentions an item.
+
+Replaying the logged run through the new checks: 98 model narrations pass as
+written, and every one of the lies above is replaced by engine text.
 
 ### Mock mode
 
