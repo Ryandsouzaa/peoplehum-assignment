@@ -160,6 +160,12 @@ def test_it_refers_to_last_item(resolver, state):
     assert resolver.resolve([raw(type="drop", item="it")], state).actions[0].args == {"item": "rope"}
 
 
+def test_it_refers_to_an_item_earlier_in_the_same_command(resolver, state):
+    state.room = "greenhouse"
+    result = resolver.resolve([raw(type="take", item="herb"), raw(type="use", item="it")], state)
+    assert [a.args for a in result.actions] == [{"item": "healing_herb"}, {"item": "healing_herb"}]
+
+
 def test_model_guessed_id_is_caught(resolver, state):
     """The model answered oil_lamp, but the player only said 'lamp' with two lamps here."""
     state.room = "kitchen"
