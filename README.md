@@ -8,7 +8,7 @@ A storm is rolling in, the lighthouse has gone dark and ships are out on the
 water. The player wakes in the keeper's cellar, trades with Marlo the peddler,
 braves a thorny greenhouse and a dry well, and relights the beacon.
 
-**Demo video (3 min):** _link goes here_ <!-- TODO before submitting: unlisted YouTube or Google Drive link -->
+**Demo video (3 min):** https://drive.google.com/drive/folders/1zcRQAqA3M0ExCGcufumCI5tPC9EUjhO7?usp=drive_link
 
 ![Playing: a rejected move and a clarifying question](docs/screenshots/play.png)
 
