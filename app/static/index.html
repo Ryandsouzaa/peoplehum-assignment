@@ -1,1 +1,102 @@
-<!doctype html><html><body>placeholder</body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gull's Rest</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2316232b'/%3E%3Crect x='5' y='4' width='6' height='6' fill='%23f2b544'/%3E%3Crect x='6' y='10' width='4' height='4' fill='%238fa3a6'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="title">Gull's Rest</h1>
+    <span class="mode" id="mode" title="Which storyteller is running">…</span>
+    <nav class="controls" aria-label="Game controls">
+      <button type="button" id="btn-new">New game</button>
+      <button type="button" id="btn-save">Save</button>
+      <button type="button" id="btn-load" aria-haspopup="dialog">Load</button>
+      <button type="button" id="btn-debug" aria-pressed="false" aria-controls="debug">Debug panel</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="story-col" aria-label="Story">
+      <ol class="story" id="story" aria-live="polite"></ol>
+
+      <div class="status-line" id="status-line" hidden></div>
+
+      <form class="command" id="command-form" autocomplete="off">
+        <label for="command" class="visually-hidden">What do you do?</label>
+        <span class="prompt" aria-hidden="true">›</span>
+        <input id="command" name="command" type="text" maxlength="500"
+               placeholder="What do you do?  e.g. take the lamp and go up" required>
+        <button type="submit" id="btn-send">Send</button>
+      </form>
+    </section>
+
+    <aside class="panel" aria-label="Your state">
+      <div class="lantern" id="lantern" role="img" aria-label="Beacon progress">
+        <div class="lantern-cap"></div>
+        <div class="lantern-panes" id="panes"></div>
+        <div class="lantern-base"></div>
+      </div>
+      <p class="progress-label" id="progress-label">The beacon is dark.</p>
+
+      <dl class="stats">
+        <div class="stat stat-room"><dt>Room</dt><dd id="s-room">—</dd></div>
+        <div class="stat"><dt>Health</dt><dd><span id="s-health">—</span><span class="meter" id="health-meter" aria-hidden="true"></span></dd></div>
+        <div class="stat"><dt>Coins</dt><dd id="s-coins">—</dd></div>
+        <div class="stat"><dt>Status</dt><dd id="s-status">—</dd></div>
+      </dl>
+
+      <h2 class="panel-heading">Carrying <span id="s-count" class="count">0 / 5</span></h2>
+      <ul class="inventory" id="s-inventory"></ul>
+    </aside>
+  </main>
+
+  <aside class="debug" id="debug" hidden aria-label="Debug panel">
+    <header class="debug-head">
+      <h2>Debug</h2>
+      <p>What the model returned, the actions the engine accepted or rejected, and timings. Newest first.</p>
+      <button type="button" id="btn-debug-close" aria-label="Close debug panel">Close</button>
+    </header>
+    <div class="debug-body" id="debug-body"></div>
+  </aside>
+
+  <dialog id="load-dialog" aria-labelledby="load-title">
+    <form method="dialog" class="dialog">
+      <h2 id="load-title">Load a saved game</h2>
+      <ul class="saves" id="saves"></ul>
+      <p class="muted" id="saves-empty" hidden>No saves yet for this game. Use Save first.</p>
+      <div class="dialog-actions"><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <form class="dialog" id="save-form">
+      <h2 id="save-title">Save this game</h2>
+      <label for="slot">Save name</label>
+      <input id="slot" name="slot" maxlength="40" value="quicksave" required>
+      <div class="dialog-actions">
+        <button type="button" id="save-cancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <template id="intro-template">
+    <li class="entry intro">
+      <p class="intro-text"></p>
+      <p class="muted">Type what you want to do in your own words. Try one of these:</p>
+      <div class="examples"></div>
+    </li>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>

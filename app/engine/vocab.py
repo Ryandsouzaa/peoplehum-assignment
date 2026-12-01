@@ -39,3 +39,8 @@ def join_names(names: list[str]) -> str:
     if len(names) == 1:
         return names[0]
     return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def the_place(name: str) -> str:
+    """'the Great Hall', but 'Marlo's Curio Nook' (a possessive name takes no article)."""
+    return name if "'s " in name else f"the {name}"

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from app.engine.actions import ACTION_ARGS, Action, ActionResult
 from app.engine.state import GameState
-from app.engine.vocab import DOOR_WORDS, ROOM_WORDS, article, join_names, normalize_direction
+from app.engine.vocab import DOOR_WORDS, ROOM_WORDS, article, join_names, normalize_direction, the_place
 from app.engine.world import Item, ItemUse, World
 
 
@@ -133,7 +133,7 @@ class RuleEngine:
         if direction is None and target_room:
             # Moving by room name works only through a direct exit (R1.1).
             if target_room == state.room:
-                return self._fail(action, "already_here", f"You're already in the {room.name}.")
+                return self._fail(action, "already_here", f"You're already in {the_place(room.name)}.")
             matches = [d for d, dest in room.exits.items() if dest == target_room]
             if not matches:
                 return self._fail(action, "no_exit", "You can't get there from here.")
@@ -163,7 +163,7 @@ class RuleEngine:
         events.insert(0, {"kind": "moved", "from": room.id, "to": destination.id,
                           "direction": direction, "first_visit": first_visit})
 
-        lines.append(f"You go {direction} to the {destination.name}.")
+        lines.append(f"You go {direction} to {the_place(destination.name)}.")
 
         effect = destination.on_enter  # R1.3
         if effect:
@@ -392,7 +392,7 @@ class RuleEngine:
             if direction not in room.exits:
                 return self._fail(action, "no_exit", f"There's nothing to see {direction}.")
             dest = self.world.room(room.exits[direction])
-            return self._ok(action, f"The way {direction} leads to the {dest.name}.",
+            return self._ok(action, f"The way {direction} leads to {the_place(dest.name)}.",
                             {"kind": "looked", "target": direction})
 
         item = self.world.items.get(target)

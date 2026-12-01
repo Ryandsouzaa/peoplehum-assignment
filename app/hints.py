@@ -24,6 +24,7 @@ from collections import deque
 from app.engine.actions import Action
 from app.engine.rules import RuleEngine
 from app.engine.state import GameState
+from app.engine.vocab import the_place
 from app.engine.world import World
 
 MAX_STATES = 6000
@@ -116,8 +117,7 @@ class HintFinder:
         args = action.args
         if action.type == "move":
             dest = world.room(world.room(state.room).exits[args["direction"]])
-            place = dest.name if "'s " in dest.name else f"the {dest.name}"
-            return f"Perhaps it's time to head {args['direction']}, towards {place}."
+            return f"Perhaps it's time to head {args['direction']}, towards {the_place(dest.name)}."
         if action.type == "take":
             return f"The {world.items[args['item']].name} here might come in handy."
         if action.type == "trade" and args["mode"] == "buy":
