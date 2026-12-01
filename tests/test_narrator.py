@@ -71,3 +71,47 @@ def test_tidy_strips_labels_and_quotes():
 def test_fixtures_may_be_mentioned_as_scenery(engine, state):
     data = turn(engine, state, act("look"))
     assert check_narration("Far above, the cold beacon waits for its flame.", data) is None
+
+
+def test_unwrap_narration_handles_json_plain_and_cut_off():
+    from app.llm.narrator import unwrap_narration
+    assert unwrap_narration('{"narration": "You climb."}') == "You climb."
+    assert unwrap_narration("You climb.") == "You climb."
+    assert unwrap_narration('{"narration": "You climb the stai') == "You climb the stai"
+
+
+def test_thinking_aloud_is_rejected(engine, state):
+    data = turn(engine, state, act("look"))
+    assert "reasoned out loud" in check_narration("Let me describe the cellar for the user.", data)
+
+
+def test_marlo_may_say_let_me_in_dialogue(engine, state):
+    state.room = "shop"
+    data = turn(engine, state, act("talk", npc="marlo", message="hello"))
+    assert check_narration('Marlo grins. "Let me show you my wares!"', data) is None
+
+
+def test_narration_taking_an_item_that_was_not_taken_is_rejected(engine, state):
+    """Real qwen3:4b output: the player took the oil lamp and rope, not the brass lamp."""
+    data = turn(engine, state, act("take", item="oil_lamp"), act("take", item="rope"), act("move", direction="up"))
+    lie = ("You lift the brass lamp from the table. The oil lamp glows warmly in your hands. "
+           "You climb the stairs, the wind howling outside.")
+    assert "brass_lamp" in check_narration(lie, data)
+    scenery = "You carry the oil lamp and rope up the stairs. A brass lamp gleams on the table."
+    assert check_narration(scenery, data) is None
+
+
+def test_items_that_changed_hands_are_listed_for_the_narrator(engine, state):
+    data = turn(engine, state, act("take", item="oil_lamp"), act("move", direction="up"))
+    prompt = build_messages(data)[1]["content"]
+    assert "CHANGED HANDS THIS TURN: oil lamp (taken)" in prompt
+    assert "LYING HERE, NOT TAKEN: loaf of bread, brass lamp, pewter mug" in prompt
+
+
+def test_unmentioned_outcomes_are_added(engine, state):
+    from app.llm.narrator import complete_narration
+    data = turn(engine, state, act("take", item="oil_lamp"), act("take", item="rope"))
+    text, added = complete_narration("You pick up the oil lamp.", data)
+    assert added == ["rope"]
+    assert text.endswith("You take the rope.")
+    assert complete_narration("You take the lamp and the coil of rope.", data)[1] == []

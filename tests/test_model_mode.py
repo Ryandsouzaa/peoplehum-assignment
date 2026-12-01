@@ -19,8 +19,12 @@ from app.config import load_settings
 from app.main import create_app
 
 
+def is_parser_call(body: dict) -> bool:
+    return "command parser" in body["messages"][0]["content"]
+
+
 class FakeModel:
-    """Answers parser calls (they send response_format) and narrator calls from scripts."""
+    """Answers parser calls and narrator calls from separate scripts."""
 
     def __init__(self, parser_replies=(), narrator_replies=(), fail_with=None):
         self.parser_replies = list(parser_replies)
@@ -37,7 +41,7 @@ class FakeModel:
             raise httpx.ConnectError("refused", request=request)
         if self.fail_with == "500":
             return httpx.Response(500, json={"error": "boom"})
-        queue = self.parser_replies if "response_format" in body else self.narrator_replies
+        queue = self.parser_replies if is_parser_call(body) else self.narrator_replies
         content = queue.pop(0) if queue else "You pause, listening to the storm."
         return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
@@ -70,6 +74,8 @@ def test_model_turn_happy_path(tmp_path):
     assert body["state"]["room"] == "kitchen"
     assert len(fake.requests) == 2  # at most two model calls per turn
     assert fake.requests[0]["messages"][-1]["content"].endswith("/no_think")
+    assert fake.requests[0]["reasoning_effort"] == "none"
+    assert fake.requests[1]["response_format"]["json_schema"]["name"] == "narration"
 
 
 def test_thinking_block_is_stripped(tmp_path):
@@ -148,7 +154,7 @@ def test_narrator_timeout_after_parse_leaves_state_unchanged(tmp_path):
         original = fake.handler
 
         def parse_then_timeout(request):
-            if "response_format" not in json.loads(request.content):
+            if not is_parser_call(json.loads(request.content)):
                 raise httpx.ReadTimeout("slow narrator", request=request)
             return original(request)
 
@@ -166,13 +172,70 @@ def test_server_without_json_schema_support_falls_back_to_json_mode(tmp_path):
         calls.append(body.get("response_format", {}).get("type"))
         if body.get("response_format", {}).get("type") == "json_schema":
             return httpx.Response(400, json={"error": "response_format json_schema unsupported"})
-        if "response_format" in body:
+        if is_parser_call(body):
             return httpx.Response(200, json={"choices": [{"message": {"content": act_json({"type": "look"})}}]})
-        return httpx.Response(200, json={"choices": [{"message": {"content": "You look around."}}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"narration": "You look around."}'}}]})
 
     settings = dataclasses.replace(load_settings(), data_dir=tmp_path / "d", log_dir=tmp_path / "l", mock_llm=False)
     with TestClient(create_app(settings, llm_transport=httpx.MockTransport(handler))) as client:
         client.post("/api/new", json={"session_id": "g1"})
         assert play(client, "look").status_code == 200
         assert play(client, "look").status_code == 200
-    assert calls == ["json_schema", "json_object", None, "json_object", None]
+    # The first parser call learns json_schema is unsupported; every later call uses JSON mode.
+    assert calls == ["json_schema", "json_object", "json_object", "json_object", "json_object"]
+
+
+def test_narration_json_is_unwrapped_and_separate_thinking_is_counted(tmp_path):
+    def handler(request):
+        body = json.loads(request.content)
+        content = act_json({"type": "take", "item": "rope"}) if is_parser_call(body) \
+            else '{"narration": "You coil the rope over your shoulder."}'
+        return httpx.Response(200, json={"choices": [{"message": {"content": content, "reasoning": "hmm " * 50}}]})
+
+    settings = dataclasses.replace(load_settings(), data_dir=tmp_path / "d", log_dir=tmp_path / "l", mock_llm=False)
+    with TestClient(create_app(settings, llm_transport=httpx.MockTransport(handler))) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        body = play(client, "take the rope").json()
+        trace = debug(client)
+    assert body["narration"] == "You coil the rope over your shoulder."
+    assert trace["narrator_thinking_chars"] == 200
+    assert trace["parser_attempts"][0]["thinking_chars"] == 200
+
+
+def test_server_rejecting_reasoning_effort_is_retried_without_it(tmp_path):
+    sent = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        sent.append("reasoning_effort" in body)
+        if "reasoning_effort" in body:
+            return httpx.Response(400, json={"error": "unknown field: reasoning_effort"})
+        content = act_json({"type": "look"}) if is_parser_call(body) else '{"narration": "You look around."}'
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    settings = dataclasses.replace(load_settings(), data_dir=tmp_path / "d", log_dir=tmp_path / "l", mock_llm=False)
+    with TestClient(create_app(settings, llm_transport=httpx.MockTransport(handler))) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        assert play(client, "look").status_code == 200
+    assert sent == [True, False, False]  # dropped once, then never sent again
+
+
+def test_narration_that_reasons_out_loud_is_replaced(tmp_path):
+    fake = FakeModel([act_json({"type": "look"})],
+                     ['{"narration": "We are to narrate the outcome. The user looked around."}'])
+    with make_client(tmp_path, fake) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        body = play(client, "look").json()
+        trace = debug(client)
+    assert "We are to" not in body["narration"]
+    assert trace["narration_source"] == "template_fallback"
+    assert "reasoned out loud" in trace["narration_rejected"]
+
+
+def test_strip_thinking_handles_every_shape_seen():
+    from app.llm.client import strip_thinking
+    assert strip_thinking("<think>hmm</think>red") == "red"
+    assert strip_thinking("<think>cut off before the answer") == ""
+    # Seen on Ollama with reasoning_effort "none": the opening tag is missing.
+    assert strip_thinking("We are to name one colour.\n</think>\n\nred") == "red"
+    assert strip_thinking('{"narration": "You climb."}') == '{"narration": "You climb."}'

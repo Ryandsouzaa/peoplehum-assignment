@@ -74,6 +74,7 @@ class ParseAttempt:
     raw: str
     latency_ms: float
     error: str | None = None
+    thinking_chars: int = 0
 
 
 @dataclass
@@ -143,14 +144,15 @@ class ModelParser:
                 max_tokens=400,
                 timeout_s=max(1.0, min(call_timeout_s, remaining)),
                 json_schema=PARSE_JSON_SCHEMA,
+                schema_name="game_actions",
             )
             try:
                 outcome.result = validate_reply(reply.text)
-                outcome.attempts.append(ParseAttempt(reply.raw, reply.latency_ms))
+                outcome.attempts.append(ParseAttempt(reply.raw, reply.latency_ms, None, reply.thinking_chars))
                 return outcome
             except (ValueError, ValidationError) as exc:
                 error = _short_error(exc)
-                outcome.attempts.append(ParseAttempt(reply.raw, reply.latency_ms, error))
+                outcome.attempts.append(ParseAttempt(reply.raw, reply.latency_ms, error, reply.thinking_chars))
                 messages += [
                     {"role": "assistant", "content": reply.text[:1000]},
                     {"role": "user", "content": f"That reply was invalid: {error}. "

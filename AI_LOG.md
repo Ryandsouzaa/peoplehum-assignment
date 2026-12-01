@@ -58,7 +58,14 @@ rule engine before UI, no agent framework, the model only suggests actions.
    on the sample sessions it scored 1.00 there. Rather than report that, we
    wrote 20 held-out turns and didn't tune on them: 0.60. Both numbers are in
    the README.
-7. <!-- TODO: add anything you caught yourself while reviewing or running it
+7. **"Thinking off" wasn't off.** The first version relied on Qwen3's
+   `/no_think` switch, tested only against a fake model server. On my laptop
+   the real `qwen3:4b` ignored it and thought for ~400 tokens before every
+   answer, so the first real turn timed out after 120 s. A diagnostic script
+   (`scripts/check_model.py`) tried each known switch: only
+   `reasoning_effort: "none"` worked, and even then the model reasoned in plain
+   text, so narration is now schema-constrained too. See DECISIONS.md §7.
+8. <!-- TODO: add anything you caught yourself while reviewing or running it
      on your machine, e.g. a Windows setup problem, or a qwen3:4b behaviour. -->
 
 ## Hours spent

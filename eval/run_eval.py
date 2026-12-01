@@ -120,6 +120,12 @@ class Player:
             self.sources[f"narration:{trace['narration_source']}"] += 1
         if trace.get("narration_rejected"):
             self.sources["narration_rejected_by_truth_check"] += 1
+        thinking = sum(a.get("thinking_chars", 0) for a in trace.get("parser_attempts", []))
+        thinking += trace.get("narrator_thinking_chars", 0)
+        if thinking:
+            self.sources["turns_where_the_model_still_thought"] += 1
+        if trace.get("narration_completed_with"):
+            self.sources["narration_completed_with_engine_sentence"] += 1
 
 
 def load_sessions(path: Path) -> dict[str, list[dict]]:

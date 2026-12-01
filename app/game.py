@@ -27,7 +27,13 @@ from app.engine.world import World
 from app.hints import HintFinder
 from app.llm.client import LLMClient, LLMError, LLMUnavailable
 from app.llm.context import previous_turn_summary, scene_summary
-from app.llm.narrator import ModelNarrator, NarrationInput, TemplateNarrator, check_narration
+from app.llm.narrator import (
+    ModelNarrator,
+    NarrationInput,
+    TemplateNarrator,
+    check_narration,
+    complete_narration,
+)
 from app.llm.parser import ModelParser, build_user_message
 from app.llm.rule_parser import RuleParser
 from app.llm.schema import ParseResult
@@ -218,7 +224,8 @@ class Game:
             raise LLMUnavailable("turn time budget used up before narration")
         t0 = time.perf_counter()
         try:
-            raw, text = await self.model_narrator.narrate(data, min(self.settings.llm_timeout_s, remaining))
+            raw, text, thinking_chars = await self.model_narrator.narrate(
+                data, min(self.settings.llm_timeout_s, remaining))
         except LLMUnavailable:
             raise
         except LLMError as exc:
@@ -228,12 +235,16 @@ class Game:
         finally:
             trace["timings_ms"]["narrate"] = round((time.perf_counter() - t0) * 1000, 1)
         trace["narrator_raw"] = raw
+        trace["narrator_thinking_chars"] = thinking_chars
         problem = check_narration(text, data)
         if problem:
             trace["narration_rejected"] = problem
             trace["narration_source"] = "template_fallback"
             return template
         trace["narration_source"] = "model"
+        text, added = complete_narration(text, data)
+        if added:
+            trace["narration_completed_with"] = added
         return text
 
     # ------------------------------------------------------------- results

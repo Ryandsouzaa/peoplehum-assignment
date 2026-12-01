@@ -35,21 +35,32 @@ If `qwen3:4b` is too slow, `qwen3:1.7b` works the same way
 ## On a free Colab GPU
 
 The graders run `qwen3:4b` on a GPU, so a Colab T4 gives latency closer to
-theirs. The app and the model both run inside the Colab machine, so this
-matches "local model, no cloud API". Upload the project zip, then run these
-cells:
+theirs. The app and the model both run inside the Colab machine, so this is
+still a local model, not a cloud API.
+
+1. Open <https://colab.research.google.com>, create a new notebook, then
+   **Runtime → Change runtime type → T4 GPU → Save**.
+2. Upload the project zip with the folder icon on the left (drag the zip in).
+3. Run these cells one at a time:
 
 ```bash
-# 1. Install and start Ollama
+# Install and start Ollama, then download the model (~3 minutes)
+!apt-get -qq install -y zstd pciutils > /dev/null
 !curl -fsSL https://ollama.com/install.sh | sh
 !nohup ollama serve > ollama.log 2>&1 &
 !sleep 5 && ollama pull qwen3:4b
-
-# 2. Unpack the project and install it
-!unzip -q your-project.zip -d game && cd game && pip install -q -r requirements.txt
-
-# 3. Run the eval (it starts the app itself)
-!cd game && EVAL_HARDWARE="Google Colab, NVIDIA T4 GPU" python eval/run_eval.py --out eval_results.json
+```
+```bash
+# Unpack the project and install it
+!unzip -q -o ai-game-master.zip
+%cd ai-game-master
+!pip install -q -r requirements.txt
+```
+```bash
+# Check the model, then run the eval (it starts the app itself)
+!python scripts/check_model.py --quick
+!EVAL_HARDWARE="Google Colab, NVIDIA T4 GPU" python eval/run_eval.py --out eval_results.json
 ```
 
-Download `game/eval_results.json` afterwards and put it in the project root.
+4. Download `eval_results.json` and `logs/turns.jsonl` from the file panel
+   (right-click → Download) and put them in the project folder on your laptop.
