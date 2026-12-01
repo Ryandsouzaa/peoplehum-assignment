@@ -5,11 +5,13 @@ from __future__ import annotations
 import pytest
 
 from app.llm.parser import extract_json, validate_reply
+from app.config import PROJECT_ROOT
+from app.engine.world import load_world
 from app.llm.rule_parser import RuleParser
 from app.llm.schema import MAX_ACTIONS_PER_TURN, RawAction
 from app.resolver import Resolver
 
-parser = RuleParser()
+parser = RuleParser(load_world(PROJECT_ROOT / "world.yaml"))
 
 
 def parsed(text):
@@ -32,6 +34,7 @@ def parsed(text):
     ("light the beacon with the matches", [{"type": "use", "item": "matches", "target": "beacon"}]),
     ("buy the matches", [{"type": "trade", "npc": "marlo", "item": "matches", "mode": "buy"}]),
     ("sell my mug to marlo", [{"type": "trade", "npc": "marlo", "item": "mug", "mode": "sell"}]),
+    ("buy the key from the shopkeeper", [{"type": "trade", "npc": "marlo", "item": "key", "mode": "buy"}]),
     ("look around", [{"type": "look"}]),
     ("examine the barrels", [{"type": "look", "target": "barrels"}]),
     ("what am I carrying?", [{"type": "inventory"}]),

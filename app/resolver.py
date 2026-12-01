@@ -17,14 +17,14 @@ from dataclasses import dataclass, field
 
 from app.engine.actions import Action
 from app.engine.state import GameState, PendingClarification
-from app.engine.vocab import DIRECTION_ALIASES, DOOR_WORDS, ROOM_WORDS, normalize_direction
+from app.engine.vocab import DIRECTION_ALIASES, ROOM_WORDS, is_door_phrase, normalize_direction
 from app.engine.world import World
 from app.llm.schema import RawAction
 
 ARTICLES = {"the", "a", "an", "some", "my", "your", "that", "this", "those", "these", "one", "ones"}
 PRONOUNS = {"it", "them", "that", "this", "that one", "this one", "the one"}
-# Room-name words too generic to identify a room on their own.
-GENERIC_ROOM_WORDS = {"old", "the", "room", "great", "dry", "winding", "damp", "s", "marlo's"}
+# Words in room names that never identify a room on their own.
+STOPWORDS = {"the", "of", "a", "an", "room", "s"}
 
 
 def normalize_phrase(phrase: str | None) -> str:
@@ -59,6 +59,19 @@ class _Run:
 class Resolver:
     def __init__(self, world: World):
         self.world = world
+        # Words in item names that end in "s" but aren't plurals ("matches").
+        self._name_words = {w for item in world.items.values() for name in item.names
+                            for w in normalize_phrase(name).split() if w.endswith("s")}
+        # Words that identify each room: its ID's first word, plus words of its
+        # name that no other room shares ("damp" -> cellar, "tower" -> stairs).
+        name_words = {r: set(normalize_phrase(room.name).replace("'s", "").split()) - STOPWORDS
+                      for r, room in world.rooms.items()}
+        counts: dict[str, int] = {}
+        for words in name_words.values():
+            for w in words:
+                counts[w] = counts.get(w, 0) + 1
+        self._room_words = {r: {w for w in words if counts[w] == 1} | {r.split("_")[0]}
+                            for r, words in name_words.items()}
 
     # ---------------------------------------------------------------- items
 
@@ -72,7 +85,7 @@ class Resolver:
             return list(dict.fromkeys(exact))
         words = set(phrase.split())
         # "keys" -> "key": plurals and quantities still name the item.
-        words = {w[:-1] if w.endswith("s") and len(w) > 3 and w not in {"matches", "stairs"} else w
+        words = {w[:-1] if w.endswith("s") and len(w) > 3 and w not in self._name_words else w
                  for w in words if not w.isdigit()}
         partial = []
         for item_id in candidates:
@@ -149,10 +162,9 @@ class Resolver:
         candidates: list[str] = []
         for room_id in adjacent + [r for r in self.world.rooms if r not in adjacent]:
             room = self.world.room(room_id)
-            words = set(normalize_phrase(room.name).split()) - GENERIC_ROOM_WORDS
-            words.add(room_id.split("_")[0])
+            words = set(self._room_words[room_id])
             if room_id == npc.room:
-                words |= {"shop", "store", "nook"} | {normalize_phrase(n) for n in npc.names}
+                words |= {"shop", "store"} | {normalize_phrase(n) for n in npc.names}
             if cleaned == normalize_phrase(room.name) or set(cleaned.split()) & words:
                 candidates.append(room_id)
         return candidates[0] if candidates else cleaned.replace(" ", "_")
@@ -243,7 +255,7 @@ class Resolver:
             return True
         if raw.type == "use" and slot == "target":
             direction = normalize_direction(phrase)
-            if direction or normalize_phrase(phrase) in DOOR_WORDS:
+            if direction or is_door_phrase(normalize_phrase(phrase)):
                 args[slot] = direction or "door"
                 return True
         item_id, candidates = self._resolve_item(phrase, scopes, run.recent_item)
@@ -310,11 +322,11 @@ class Resolver:
         if len(set(room.exits)) == 1 and words & {"leave", "exit", "out", "outside"}:
             return True  # "leave the shop": there's only one way out
         npc = self.world.shopkeeper
-        for room_id, other in self.world.rooms.items():
-            names = set(normalize_phrase(other.name).split()) - GENERIC_ROOM_WORDS
+        for room_id in self.world.rooms:
+            names = set(self._room_words[room_id])
             names.add(room_id.split("_")[0])
             if room_id == npc.room:
-                names |= {"shop", "store", "nook"}
+                names |= {"shop", "store"}
             if words & names:
                 return True
         return False

@@ -9,6 +9,24 @@
 # It extends the excerpt in the candidate brief (section 5) to the sizes the
 # brief describes: 8 rooms, 12 items, 2 locked doors and 1 shopkeeper.
 
+# Everything the player reads that isn't a room or item: shown by the UI and
+# given to the narrator. Swapping this file swaps the whole game.
+story:
+  title: Gull's Rest
+  intro: >-
+    A storm is rolling in over the cliffs and the old lighthouse has gone dark.
+    Ships are out on the water. You wake in the cellar of the keeper's house.
+    Relight the beacon at the top of the tower.
+  # One line for the narrator's system prompt.
+  setting: A storm is rolling in and the player must relight the old lighthouse beacon.
+  examples: ["look around", "take the oil lamp and the rope, then go up", "what am I carrying?"]
+  # Said when a turn isn't a game command.
+  idle: The storm rattles the windows, waiting for you to act.
+  progress:
+    none: The beacon is dark.
+    some: "{done} of {total} steps toward the light."
+    won: The beacon is blazing.
+
 start:
   room: cellar
   health: 10
@@ -115,6 +133,8 @@ items:
     name: oil lamp
     aliases: [lamp, oil, oil lamp, lantern]
     description: A dented tin lamp, still sloshing with lamp oil.
+    # "light the beacon" with no item named: these verbs imply this item.
+    implied_by: [fill, fuel, refuel]
     portable: true
     value: 4
     sellable: false
@@ -170,6 +190,8 @@ items:
     name: iron key
     aliases: [key, iron]
     description: A heavy iron key with a gull-shaped bow.
+    # "light the beacon" with no item named: these verbs imply this item.
+    implied_by: [unlock, open]
     portable: true
     value: 4
     sellable: false
@@ -178,6 +200,8 @@ items:
     name: matches
     aliases: [match, box of matches, matchbox]
     description: A small box of dry matches.
+    # "light the beacon" with no item named: these verbs imply this item.
+    implied_by: [light, ignite, burn]
     portable: true
     value: 2
     sellable: false
@@ -208,6 +232,8 @@ items:
     name: copper key
     aliases: [key, copper]
     description: A green-tinged copper key, cold from the well.
+    # "light the beacon" with no item named: these verbs imply this item.
+    implied_by: [unlock, open]
     portable: true
     value: 4
     sellable: false
@@ -242,15 +268,30 @@ shopkeeper:
   # item: price in coins
   stock: { iron_key: 4, matches: 2 }
   buys_at: half price, rounded down
+  # Lines for template narration (mock mode, or when model narration fails
+  # its truth check). {wares} is filled in from the current stock.
+  lines:
+    greeting: Welcome, welcome! Mind the candles. Ask me what I'm selling, if you like.
+    haggle: Ha! I like you, friend, but my prices are my prices. Not a copper less, storm or no storm.
+    wares: Today I've got {wares}. And I'll buy most trinkets at half their worth.
+    no_wares: My shelves are bare, friend! But I'll buy most trinkets at half their worth.
+    # topic keywords -> reply, checked in order
+    topics:
+      - words: [beacon, light, lighthouse, tower]
+        reply: The beacon? Needs fuel and a flame, they say, and that tower door wants a key. Have a look at my shelves!
+      - words: [ship, sea, storm]
+        reply: There are ships out there tonight, mark my words. Somebody ought to light that beacon.
 
 win:
   room: lantern_room
   requires: { flag: beacon_lit }
+  title: The light of Gull's Rest burns again
   message: >-
     The beacon blazes over the black water. Far below, a ship's horn answers.
     You did it: the light of Gull's Rest is burning again.
 
 loss:
+  title: The beacon stays dark
   message: >-
     Your strength gives out and you sink to the cold floor. The light of
     Gull's Rest stays dark tonight.

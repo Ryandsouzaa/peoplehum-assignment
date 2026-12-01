@@ -59,12 +59,12 @@ class Game:
         self.store = store
         self.engine = RuleEngine(world)
         self.resolver = Resolver(world)
-        self.rule_parser = RuleParser()
+        self.rule_parser = RuleParser(world)
         self.templates = TemplateNarrator()
         self.hints = HintFinder(world)
         self.turn_log = TurnLog(settings.turn_log_path)
         self.client = client
-        self.model_parser = ModelParser(client) if client else None
+        self.model_parser = ModelParser(client, world) if client else None
         self.model_narrator = ModelNarrator(client) if client else None
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -136,8 +136,8 @@ class Game:
             return self._clarify(session_id, state, text, trace, pending, started)
         if parse.intent == "none" or not parse.actions:
             return self._finish(session_id, state, state, text, trace, [],
-                                "Nothing happens. The storm rattles the windows, waiting for you to act. "
-                                "(Try something like \"look around\" or \"take the rope\".)", started)
+                                f"Nothing happens. {self.world.story.idle} "
+                                f"(Try something like \"{self.world.story.examples[0]}\".)", started)
 
         # 2. Resolve the player's words to world IDs.
         resolution = self.resolver.resolve(parse.actions, state, player_input=text,
@@ -313,6 +313,7 @@ class Game:
         return response
 
     def _help_text(self) -> str:
-        return ("You can type commands in your own words, for example: \"look around\", "
-                "\"take the rope and go up\", \"what am I carrying?\", \"ask Marlo what he sells\", "
-                "\"buy the matches\" or \"use the key on the door\". Type \"hint\" if you're stuck.")
+        examples = ", ".join(f'"{e}"' for e in self.world.story.examples)
+        return (f"Type what you want to do in your own words, for example {examples}. You can do several "
+                f"things at once, talk to {self.world.shopkeeper.name}, buy and sell. "
+                "Type \"hint\" if you're stuck.")

@@ -1,9 +1,9 @@
-// Gull's Rest web UI. Plain JavaScript, no build step.
+// Web UI. Plain JavaScript, no build step. All game text comes from /api/info (world.yaml).
 // It talks to the same /api endpoints the graders use.
 
 "use strict";
 
-const SESSION_KEY = "gulls-rest-session";
+const SESSION_KEY = "ai-game-master-session";
 const $ = (id) => document.getElementById(id);
 
 const ui = {
@@ -97,7 +97,7 @@ function showEnding(state) {
   const li = document.createElement("li");
   li.className = `entry ending ${state.status}`;
   const heading = document.createElement("h2");
-  heading.textContent = state.status === "won" ? "The light of Gull's Rest burns again" : "The beacon stays dark";
+  heading.textContent = ui.info.endings[state.status];
   const summary = document.createElement("p");
   summary.className = "muted";
   const coins = state.coins === 1 ? "1 coin" : `${state.coins} coins`;
@@ -168,9 +168,10 @@ function renderLantern(state) {
   }));
   const lit = flags.filter(([flag]) => state.flags[flag]).length;
   $("lantern").classList.toggle("blazing", state.status === "won");
-  $("lantern").setAttribute("aria-label", `Beacon progress: ${lit} of ${flags.length}`);
-  $("progress-label").textContent = state.status === "won" ? "The beacon is blazing."
-    : lit === 0 ? "The beacon is dark." : `${lit} of ${flags.length} steps toward the light.`;
+  $("lantern").setAttribute("aria-label", `Progress: ${lit} of ${flags.length}`);
+  const progress = ui.info.progress;
+  $("progress-label").textContent = state.status === "won" ? progress.won
+    : lit === 0 ? progress.none : progress.some.replace("{done}", lit).replace("{total}", flags.length);
 }
 
 // ---------------------------------------------------------------- turns
@@ -439,6 +440,8 @@ async function start() {
     return;
   }
   $("mode").textContent = ui.info.mode === "mock" ? "mock mode · no model" : `model · ${ui.info.model}`;
+  document.title = ui.info.title;
+  $("title").textContent = ui.info.title;
   const saved = localStorage.getItem(SESSION_KEY);
   if (saved) {
     try { await resume(saved); $("command").focus(); return; } catch { /* fall through to a new game */ }

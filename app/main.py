@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None, llm_transport=None) -> FastAPI:
             await client.close()
         store.close()
 
-    app = FastAPI(title="Gull's Rest — AI Game Master", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="AI Game Master", version="1.0.0", lifespan=lifespan)
 
     # ---------------------------------------------------------------- errors
 
@@ -136,11 +136,11 @@ def create_app(settings: Settings | None = None, llm_transport=None) -> FastAPI:
         return {
             "mode": "mock" if g.mock else "model",
             "model": None if g.mock else settings.llm_model,
-            "title": "Gull's Rest",
-            "intro": ("A storm is rolling in over the cliffs and the old lighthouse has gone dark. "
-                      "Ships are out on the water. You wake in the cellar of the keeper's house. "
-                      "Relight the beacon at the top of the tower."),
-            "examples": ["look around", "take the oil lamp and the rope, then go up", "what am I carrying?"],
+            "title": world.story.title,
+            "intro": world.story.intro,
+            "examples": world.story.examples,
+            "progress": world.story.progress.model_dump(),
+            "endings": {"won": world.win.title, "lost": world.loss.title},
             "rooms": {room_id: room.name for room_id, room in world.rooms.items()},
             "items": {item_id: item.name for item_id, item in world.items.items()},
             "flags": world.flags,

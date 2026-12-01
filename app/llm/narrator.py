@@ -51,7 +51,7 @@ class NarrationInput:
 
 def system_prompt(world: World) -> str:
     npc = world.shopkeeper
-    return f"""You are the narrator of a cosy, family-friendly text adventure. A storm is rolling in and the player must relight the old lighthouse beacon.
+    return f"""You are the narrator of a cosy, family-friendly text adventure. {world.story.setting}
 
 Write the next moment of the story for the player:
 - Second person, present tense ("You lift the lamp...").
@@ -284,7 +284,7 @@ class TemplateNarrator:
         parts: list[str] = []
         for result in data.results:
             if result.valid and result.action.type == "talk":
-                parts.append(self.marlo_reply(data, result.action.args.get("message", "")))
+                parts.append(self.shopkeeper_reply(data, result.action.args.get("message", "")))
             elif result.valid and result.action.type == "move":
                 parts.append(result.message)
                 parts.append(data.world.room(data.after.room).description.strip())
@@ -297,22 +297,22 @@ class TemplateNarrator:
         return " ".join(p for p in parts if p)
 
     @staticmethod
-    def marlo_reply(data: NarrationInput, message: str) -> str:
+    def shopkeeper_reply(data: NarrationInput, message: str) -> str:
+        """The shopkeeper's reply, from the lines in world.yaml, chosen by keyword."""
         world, state = data.world, data.after
         npc = world.shopkeeper
+        lines = npc.lines
         text = message.lower()
         wares = ", ".join(f"the {world.items[i].name} for {p} coins" for i, p in state.shop_stock.items())
+        topic = next((t for t in lines.topics if any(w in text for w in t.words)), None)
         if any(w in text for w in ("discount", "cheaper", "free", "deal", "lower", "haggle", "less")):
-            line = "Ha! I like you, friend, but my prices are my prices. Not a copper less, storm or no storm."
+            line = lines.haggle
         elif any(w in text for w in ("price", "cost", "how much", "sell", "buy", "wares", "stock", "have")):
-            line = f"Today I've got {wares}. And I'll buy most trinkets at half their worth." if wares else \
-                "My shelves are bare, friend! But I'll buy most trinkets at half their worth."
-        elif any(w in text for w in ("beacon", "light", "lighthouse", "tower")):
-            line = "The beacon? Needs fuel and a flame, they say, and that tower door wants a key. Have a look at my shelves!"
-        elif any(w in text for w in ("ship", "sea", "storm")):
-            line = "There are ships out there tonight, mark my words. Somebody ought to light that beacon."
+            line = lines.wares.format(wares=wares) if wares else lines.no_wares
+        elif topic:
+            line = topic.reply
         else:
-            line = "Welcome, welcome! Mind the candles. Ask me what I'm selling, if you like."
+            line = lines.greeting
         return f'{npc.name} beams at you. "{line}"'
 
 

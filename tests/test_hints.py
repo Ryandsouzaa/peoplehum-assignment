@@ -27,4 +27,4 @@ def test_hint_when_the_game_can_no_longer_be_won(world, engine):
     state.consumed.append("healing_herb")
     state.room_items["kitchen"].remove("bread")
     state.consumed.append("bread")
-    assert "too late" in HintFinder(world).hint(state)
+    assert "no way to win" in HintFinder(world).hint(state)

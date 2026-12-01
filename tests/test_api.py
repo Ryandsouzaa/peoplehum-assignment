@@ -195,3 +195,32 @@ def test_ui_is_served(client):
     response = client.get("/")
     assert response.status_code == 200
     assert "<html" in response.text.lower()
+
+
+def test_a_different_world_needs_no_code_changes(tmp_path):
+    """Rename the shopkeeper, retitle the game: everything follows world.yaml."""
+    import yaml
+
+    from app.config import PROJECT_ROOT
+
+    raw = yaml.safe_load((PROJECT_ROOT / "world.yaml").read_text(encoding="utf-8"))
+    raw["story"]["title"] = "The Salt Mine"
+    raw["shopkeeper"].update(id="zed", name="Zed", aliases=["miner", "trader"])
+    raw["shopkeeper"]["lines"]["haggle"] = "Zed doesn't do discounts."
+    raw["win"]["title"] = "Out of the mine"
+    path = tmp_path / "world.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+
+    with TestClient(create_app(make_settings(tmp_path, world_path=path))) as client:
+        info = client.get("/api/info").json()
+        assert info["title"] == "The Salt Mine"
+        assert info["endings"]["won"] == "Out of the mine"
+        new(client)
+        for command in ("go up", "go north", "go east"):
+            turn(client, command)
+        haggle = turn(client, "Zed, give me a discount on the matches")
+        assert haggle["actions"][0]["args"]["npc"] == "zed"
+        assert "Zed doesn't do discounts." in haggle["narration"]
+        bought = turn(client, "buy the matches from the miner")
+        assert bought["actions"][0]["args"] == {"npc": "zed", "item": "matches", "mode": "buy"}
+        assert bought["state"]["coins"] == 3
