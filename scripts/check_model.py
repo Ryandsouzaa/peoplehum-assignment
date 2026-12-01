@@ -115,7 +115,7 @@ async def game_calls(settings, world, engine, state) -> None:
         command = "take the oil lamp and the rope, then go up"
         user = build_user_message(scene_summary(world, state), previous_turn_summary(None), None, command)
         started = time.perf_counter()
-        parse = await ModelParser(client).parse(user, time.monotonic() + TIMEOUT_S, TIMEOUT_S)
+        parse = await ModelParser(client, world).parse(user, time.monotonic() + TIMEOUT_S, TIMEOUT_S)
         print(f"\n[parser] {time.perf_counter() - started:.1f}s for {command!r}")
         for number, attempt in enumerate(parse.attempts, 1):
             print(f"  attempt {number}: {attempt.latency_ms / 1000:.1f}s, separate thinking: "

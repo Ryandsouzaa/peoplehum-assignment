@@ -5,11 +5,13 @@ from __future__ import annotations
 import pytest
 
 from app.llm.parser import extract_json, validate_reply
+from app.config import PROJECT_ROOT
+from app.engine.world import load_world
 from app.llm.rule_parser import RuleParser
 from app.llm.schema import MAX_ACTIONS_PER_TURN, RawAction
 from app.resolver import Resolver
 
-parser = RuleParser()
+parser = RuleParser(load_world(PROJECT_ROOT / "world.yaml"))
 
 
 def parsed(text):
@@ -32,6 +34,7 @@ def parsed(text):
     ("light the beacon with the matches", [{"type": "use", "item": "matches", "target": "beacon"}]),
     ("buy the matches", [{"type": "trade", "npc": "marlo", "item": "matches", "mode": "buy"}]),
     ("sell my mug to marlo", [{"type": "trade", "npc": "marlo", "item": "mug", "mode": "sell"}]),
+    ("buy the key from the shopkeeper", [{"type": "trade", "npc": "marlo", "item": "key", "mode": "buy"}]),
     ("look around", [{"type": "look"}]),
     ("examine the barrels", [{"type": "look", "target": "barrels"}]),
     ("what am I carrying?", [{"type": "inventory"}]),
@@ -217,3 +220,26 @@ def test_quantities_and_plurals_still_name_the_item(resolver, state):
     state.room = "shop"
     result = resolver.resolve([raw(type="trade", npc="marlo", item="10 iron keys", mode="buy")], state)
     assert result.actions[0].args["item"] == "iron_key"
+
+
+def test_prompt_examples_are_valid_and_in_schema_field_order():
+    """Constrained decoding forces the schema's field order; examples must match it.
+
+    A mismatch made every trade lose its item in the first real eval.
+    """
+    import json
+
+    from app.llm.parser import SYSTEM_PROMPT
+    from app.llm.schema import ARG_FIELDS
+
+    order = ("type",) + ARG_FIELDS
+    examples = SYSTEM_PROMPT.split("EXAMPLES:")[1]
+    checked = 0
+    for line in examples.splitlines():
+        if line.startswith("{"):
+            reply = validate_reply(line)
+            for action in json.loads(line)["actions"]:
+                assert list(action) == sorted(action, key=order.index), action
+                checked += 1
+            assert reply.intent in ("act", "clarify", "none")
+    assert checked >= 10

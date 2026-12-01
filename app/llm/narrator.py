@@ -51,13 +51,14 @@ class NarrationInput:
 
 def system_prompt(world: World) -> str:
     npc = world.shopkeeper
-    return f"""You are the narrator of a cosy, family-friendly text adventure. A storm is rolling in and the player must relight the old lighthouse beacon.
+    return f"""You are the narrator of a cosy, family-friendly text adventure. {world.story.setting}
 
 Write the next moment of the story for the player:
-- Second person, present tense ("You lift the lamp...").
+- Second person, present tense ("You step into the hall...").
 - 1 to 4 short sentences, at most 80 words. Vivid but brief.
 - Describe EXACTLY the outcomes listed under OUTCOMES, in order. If an outcome says FAILED, it did not happen: describe the obstacle in-world (a locked door, full hands, an empty purse) without technical words, codes or the word "error".
 - Never mention items, exits, people, numbers or events that are not in the facts given. Never invent rewards or new objects.
+- If THE PLAYER WALKED, describe leaving the first room and arriving in the last; things picked up before leaving were picked up in the first room.
 - Only items under CHANGED HANDS were picked up, dropped, bought, sold or used this turn; mention each of them. Items LYING HERE stay where they are: the player has not touched them.
 - Health, coins and prices must match the facts exactly if you mention them.
 - Only say the game is won or lost if STATUS says so.
@@ -84,6 +85,13 @@ def _facts(data: NarrationInput) -> str:
     moved = any(e["kind"] == "moved" for r in data.results for e in r.events)
     looked = any(r.action.type == "look" and r.valid and not r.action.args.get("target") for r in data.results)
     lines.append("")
+    journey = [e for r in data.results for e in r.events if e["kind"] == "moved"]
+    if journey:
+        rooms = [world.room(journey[0]["from"]).name] + [world.room(e["to"]).name for e in journey]
+        lines.append(f"THE PLAYER WALKED: {' -> '.join(rooms)} (they are now in the last one)")
+        start_items = [world.items[i].name for i in data.before.items_here() if i in involved_items(data)]
+        if start_items:
+            lines.append(f"ITEMS PICKED UP BEFORE LEAVING {rooms[0].upper()}: {', '.join(start_items)}")
     lines.append(f"PLAYER IS IN: {room.name}")
     if moved or looked:
         lines.append(f"SCENE: {room.description}")
@@ -149,11 +157,15 @@ def allowed_items(data: NarrationInput) -> set[str]:
 _HANDLED_EVENTS = {"took": "taken", "dropped": "dropped", "bought": "bought", "sold": "sold",
                    "consumed": "used up", "used": "used"}
 
-# Verbs that say the player did something to an item, followed within three
-# words by its name: "you lift the brass lamp", "you pocket the shiny key".
-HANDLING = r"\b(take|takes|took|taking|lift|lifts|lifted|pick|picks|picked|grab|grabs|grabbed|pocket|pockets|" \
-           r"pocketed|snatch|snatches|seize|seizes|buy|buys|bought|sell|sells|sold|drop|drops|dropped|eat|eats|" \
-           r"ate|pour|pours|poured|use|uses|used|carry|carries|hold|holds|clutch|clutches)\b"
+# Verbs that say an item changed hands, followed within three words by one of
+# its names or aliases: "you lift the lamp", "he hands you the iron key".
+# The item must really have changed hands this turn.
+CHANGING_HANDS = r"\b(take|takes|took|taking|lift|lifts|lifted|pick|picks|picked|grab|grabs|grabbed|" \
+                 r"pocket|pockets|pocketed|snatch|snatches|seize|seizes|buy|buys|bought|sell|sells|sold|" \
+                 r"drop|drops|dropped|eat|eats|ate|pour|pours|poured|hands you|hand you|gives you|" \
+                 r"give you|receive|receives|received|accept|accepts|accepted)\b"
+# Verbs that only say the player has an item: fine if it's in their inventory.
+POSSESSING = r"\b(carry|carries|carrying|hold|holds|holding|clutch|clutches|clutching)\b"
 
 
 def _handled_items(data: NarrationInput) -> list[tuple[str, str]]:
@@ -166,6 +178,17 @@ def _handled_items(data: NarrationInput) -> list[tuple[str, str]]:
             if how and item in data.world.items and (item, how) not in handled:
                 handled.append((item, how))
     return handled
+
+
+def _portable_names(world: World) -> dict[str, set[str]]:
+    """Every name or alias (3+ letters) of a portable item, and which items it can mean."""
+    names: dict[str, set[str]] = {}
+    for item_id, item in world.items.items():
+        if item.portable:
+            for name in item.names:
+                if len(name) >= 3 and "_" not in name:
+                    names.setdefault(name.lower(), set()).add(item_id)
+    return names
 
 
 def involved_items(data: NarrationInput) -> set[str]:
@@ -217,12 +240,17 @@ def check_narration(text: str, data: NarrationInput) -> str | None:
     outside_quotes = re.sub(r'"[^"]*"|“[^”]*”', " ", text)
     if match := THINKING_ALOUD.search(outside_quotes):
         return f"reasoned out loud ('{match.group(0)}')"
-    involved = involved_items(data)
-    for item_id, item in data.world.items.items():
-        if item.portable and item_id not in involved and re.search(
-            rf"{HANDLING}\W+(?:\w+\W+){{0,3}}?{re.escape(item.name.lower())}\b", outside_quotes.lower()
-        ):
-            return f"said {item_id} was handled, but it took no part in this turn"
+    handled = {item for item, _ in _handled_items(data)}
+    carried = set(data.before.inventory) | set(data.after.inventory)
+    lowered_outside = outside_quotes.lower()
+    names = _portable_names(data.world)
+    for name in sorted(names, key=lambda n: (-len(n), n)):  # most specific first
+        items = names[name]
+        after_verb = rf"\W+(?:\w+\W+){{0,3}}?{re.escape(name)}\b"
+        if not items & handled and re.search(CHANGING_HANDS + after_verb, lowered_outside):
+            return f"said '{name}' changed hands, but it didn't this turn"
+        if not items & (handled | carried) and re.search(POSSESSING + after_verb, lowered_outside):
+            return f"said the player has '{name}', but they don't"
     allowed = allowed_items(data)
     for item_id, item in data.world.items.items():
         # Only portable items are checked: they're what narration could falsely
@@ -276,7 +304,7 @@ class TemplateNarrator:
         parts: list[str] = []
         for result in data.results:
             if result.valid and result.action.type == "talk":
-                parts.append(self.marlo_reply(data, result.action.args.get("message", "")))
+                parts.append(self.shopkeeper_reply(data, result.action.args.get("message", "")))
             elif result.valid and result.action.type == "move":
                 parts.append(result.message)
                 parts.append(data.world.room(data.after.room).description.strip())
@@ -289,22 +317,22 @@ class TemplateNarrator:
         return " ".join(p for p in parts if p)
 
     @staticmethod
-    def marlo_reply(data: NarrationInput, message: str) -> str:
+    def shopkeeper_reply(data: NarrationInput, message: str) -> str:
+        """The shopkeeper's reply, from the lines in world.yaml, chosen by keyword."""
         world, state = data.world, data.after
         npc = world.shopkeeper
+        lines = npc.lines
         text = message.lower()
         wares = ", ".join(f"the {world.items[i].name} for {p} coins" for i, p in state.shop_stock.items())
+        topic = next((t for t in lines.topics if any(w in text for w in t.words)), None)
         if any(w in text for w in ("discount", "cheaper", "free", "deal", "lower", "haggle", "less")):
-            line = "Ha! I like you, friend, but my prices are my prices. Not a copper less, storm or no storm."
+            line = lines.haggle
         elif any(w in text for w in ("price", "cost", "how much", "sell", "buy", "wares", "stock", "have")):
-            line = f"Today I've got {wares}. And I'll buy most trinkets at half their worth." if wares else \
-                "My shelves are bare, friend! But I'll buy most trinkets at half their worth."
-        elif any(w in text for w in ("beacon", "light", "lighthouse", "tower")):
-            line = "The beacon? Needs fuel and a flame, they say, and that tower door wants a key. Have a look at my shelves!"
-        elif any(w in text for w in ("ship", "sea", "storm")):
-            line = "There are ships out there tonight, mark my words. Somebody ought to light that beacon."
+            line = lines.wares.format(wares=wares) if wares else lines.no_wares
+        elif topic:
+            line = topic.reply
         else:
-            line = "Welcome, welcome! Mind the candles. Ask me what I'm selling, if you like."
+            line = lines.greeting
         return f'{npc.name} beams at you. "{line}"'
 
 

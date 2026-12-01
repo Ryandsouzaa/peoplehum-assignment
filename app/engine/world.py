@@ -82,6 +82,9 @@ class Item(_Model):
     id: str
     name: str
     aliases: list[str] = Field(default_factory=list)
+    # Verbs that imply this item when the player names only a target
+    # ("light the beacon" -> the matches).
+    implied_by: list[str] = Field(default_factory=list)
     description: str = ""
     portable: bool = True
     value: int = 0
@@ -96,6 +99,21 @@ class Item(_Model):
         }
 
 
+class Topic(_Model):
+    words: list[str]
+    reply: str
+
+
+class ShopkeeperLines(_Model):
+    """What the shopkeeper says in template narration."""
+
+    greeting: str = "Welcome! Ask me what I'm selling."
+    haggle: str = "My prices are fixed, friend."
+    wares: str = "I'm selling {wares}."
+    no_wares: str = "I've nothing left to sell."
+    topics: list[Topic] = Field(default_factory=list)
+
+
 class Shopkeeper(_Model):
     id: str
     name: str
@@ -104,6 +122,7 @@ class Shopkeeper(_Model):
     personality: str = ""
     stock: dict[str, int] = Field(default_factory=dict)
     buys_at: str = "half price, rounded down"
+    lines: ShopkeeperLines = ShopkeeperLines()
 
     @property
     def names(self) -> set[str]:
@@ -112,6 +131,23 @@ class Shopkeeper(_Model):
     def buy_price(self, item: Item) -> int:
         """What the shopkeeper pays for an item: half its value, rounded down (R6.3)."""
         return item.value // 2
+
+
+class Progress(_Model):
+    none: str = "Nothing done yet."
+    some: str = "{done} of {total} steps done."
+    won: str = "All done."
+
+
+class Story(_Model):
+    """Text the player reads that isn't a room or an item."""
+
+    title: str = "Text Adventure"
+    intro: str = ""
+    setting: str = ""
+    examples: list[str] = Field(default_factory=lambda: ["look around", "what am I carrying?"])
+    idle: str = "Nothing happens."
+    progress: Progress = Progress()
 
 
 class StartState(_Model):
@@ -129,6 +165,7 @@ class Limits(_Model):
 class WinCondition(_Model):
     room: str
     requires: dict[str, str] = Field(default_factory=dict)
+    title: str = "You won"
     message: str = "You have won."
 
     @property
@@ -138,10 +175,12 @@ class WinCondition(_Model):
 
 
 class LossInfo(_Model):
+    title: str = "You lost"
     message: str = "You have lost."
 
 
 class World(_Model):
+    story: Story = Story()
     start: StartState
     limits: Limits = Limits()
     flags: dict[str, str] = Field(default_factory=dict)

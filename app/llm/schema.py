@@ -16,7 +16,13 @@ from app.engine.actions import ACTION_TYPES
 
 MAX_ACTIONS_PER_TURN = 6
 
-ARG_FIELDS = ("direction", "room", "item", "target", "npc", "message", "mode")
+# The order matters. Servers that constrain output to a JSON schema (Ollama,
+# llama.cpp) force properties to appear in this order, and an optional field
+# that's skipped can't be written later. With "item" listed before "npc", the
+# model wrote {"type": "trade", "npc": "marlo", ...} and could then never add
+# the item: every buy and sell in the first real eval lost it. This order
+# matches how each action reads naturally and the prompt's examples.
+ARG_FIELDS = ("direction", "room", "npc", "item", "target", "mode", "message")
 
 
 class RawAction(BaseModel):

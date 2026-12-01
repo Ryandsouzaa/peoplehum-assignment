@@ -36,7 +36,7 @@ test and change live in 100 lines than inside a framework's abstractions.
 The cost is writing JSON extraction and retry logic myself; that's ~40 lines
 in `app/llm/parser.py`, all tested.
 
-## 3. Prompting the parser: a flat schema, the player's own words, few-shot examples
+## 3. Prompting the parser: a flat schema, the player's own words, a compact state
 
 **Choice.** The parser fills a deliberately flat schema: each action is an
 object with `type` plus optional string fields (`item`, `direction`, `npc`…).
@@ -48,7 +48,19 @@ examples, followed by a compact state summary and the previous turn.
 world IDs directly; zero-shot.
 
 **Why.** Small models get flat JSON right far more often than nested or tagged
-unions. Copying words keeps the decision of *which* lamp in code, where it
+unions. The field order matters too: servers that constrain output to a schema
+force its property order, and the first real eval lost the item from every
+trade because the schema listed `item` before `npc` while the examples wrote
+`npc` first. The order now matches how each action reads, and a test checks
+every example against it.
+
+Each call gets a compact summary of the current state (room, exits marked
+locked, items here, inventory, health, coins, Marlo's stock if present) and
+one line about the previous turn, never the chat history. That keeps prompt
+size and latency flat over long sessions (NFR-3; the eval's 60-turn session
+measures it), and a summary of the real state is more accurate than the
+model's memory of a conversation. The cost is that Marlo doesn't remember
+earlier small talk. Copying words keeps the decision of *which* lamp in code, where it
 can be checked against what's in the room (decision 5). Few-shot examples
 cover the cases a 4B model gets wrong most: "use" for eat/light/unlock,
 haggling as talk rather than trade, and injection as no action.
@@ -93,10 +105,13 @@ two keys uses the only key that fits a lock in this room.
 
 **Choice.** The narrator never sees the parse. It gets the engine's results,
 each marked DONE or FAILED with a true sentence from the engine, plus the
-scene and status. A code check then rejects narration that names an item
-not present or involved, claims a win that didn't happen, or leaks
-JSON or prompt text; the turn then uses template narration built from the
-engine's sentences. The debug panel records when that happened and why.
+scene and status, plus what changed hands and the route walked. A code check
+then rejects narration that names an item not present or involved, says an
+uninvolved item was taken, bought or eaten, claims a win that didn't happen,
+reasons out loud, or leaks JSON or prompt text; the turn then uses template
+narration built from the engine's sentences. If narration leaves out an item
+that changed hands, the engine's sentence for it is appended. The debug panel
+records when each of these happened and why.
 
 **Alternatives.** Narrate first and validate later; trust the prompt alone;
 template narration only.
@@ -147,17 +162,26 @@ state and history can never disagree. Saving last is what makes "model timed
 out → 503, state unchanged" true at every step. Loading a save also rolls the
 story history back, so the UI and the state always match.
 
-## 9. Prompt size stays flat: a state summary, not history
+## 9. The rule parser as a recall check on the model
 
-**Choice.** Each parser call gets the current room, exits (marked locked),
-items here, inventory, health, coins, Marlo's stock if present, and one line
-about the previous turn. The narrator gets only this turn's facts.
+**Choice.** After the model parses a command, the rule-based parser parses it
+too (instantly, no model call). If the model found no action but the rule
+parser did, or the rule parser found the same actions plus more, its parse is
+used. On any disagreement about *what* an action is, the model wins. Separately,
+a take, drop, use or trade the model left without an item is filled from items
+the player actually named, and a direction the player never said becomes a
+question.
 
-**Alternatives.** The full chat history, or a sliding window.
+**Alternatives.** Trust the model alone; let the rule parser overrule the
+model whenever they disagree; ask the model again.
 
-**Why.** History makes later turns slower and more confused (NFR-3), and a
-compact summary of the real state is more accurate than the model's memory of
-a conversation. The cost is that Marlo doesn't remember earlier small talk.
+**Why.** The first real eval showed the 4B model's mistakes were mostly
+omissions (no action for "walk east", only the first step of "go up, north
+and east"), and the rule parser is reliable on plain commands like those. It is
+less reliable on unusual phrasing (0.60 on held-out turns), so it only adds
+what the model missed and never replaces what the model understood. A second
+model call would have cost latency for the same gain. Every rescue is recorded
+in the turn trace (`parse_source: rules_recovered` or `rules_extended`).
 
 ## 10. Assumptions about the missing starter kit
 

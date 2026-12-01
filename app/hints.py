@@ -40,8 +40,8 @@ class HintFinder:
             return "The game is over. Start a new game to play again."
         first = self.first_step(state)
         if first is None:
-            return ("You sense the night has turned against you. It may be too late to light the beacon "
-                    "from here; starting a new game would give you a fresh chance.")
+            return ("There's no way to win from here any more. "
+                    "Starting a new game would give you a fresh chance.")
         return self._phrase(first, state)
 
     def first_step(self, state: GameState) -> Action | None:
@@ -121,7 +121,7 @@ class HintFinder:
         if action.type == "take":
             return f"The {world.items[args['item']].name} here might come in handy."
         if action.type == "trade" and args["mode"] == "buy":
-            return f"{world.shopkeeper.name} has something on his shelves you'll need."
+            return f"{world.shopkeeper.name} is selling something you'll need."
         if action.type == "trade":
             return f"You could raise a few coins by selling something to {world.shopkeeper.name}."
         if action.type == "use":

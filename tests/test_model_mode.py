@@ -131,7 +131,9 @@ def test_lying_narration_is_replaced(tmp_path):
         trace = debug(client)
     assert body["actions"][0]["valid"] is False
     assert "won" not in body["narration"]
-    assert trace["narration_source"] == "template_fallback"
+    # A failed action is always narrated from the engine's own sentences.
+    assert trace["narration_source"] == "template_for_rejected_action"
+    assert len(fake.requests) == 1  # no narrator call was made
 
 
 @pytest.mark.parametrize("failure", ["timeout", "down", "500"])
@@ -239,3 +241,76 @@ def test_strip_thinking_handles_every_shape_seen():
     # Seen on Ollama with reasoning_effort "none": the opening tag is missing.
     assert strip_thinking("We are to name one colour.\n</think>\n\nred") == "red"
     assert strip_thinking('{"narration": "You climb."}') == '{"narration": "You climb."}'
+
+
+# ---- Safety nets added after the first real eval (each mimics a real qwen3:4b mistake)
+
+WALK_TO_SHOP = [act_json({"type": "move", "direction": "up"}), act_json({"type": "move", "direction": "north"}),
+                act_json({"type": "move", "direction": "east"})]
+
+
+def walk_to_shop(client):
+    for command in ("go up", "go north", "go east"):
+        assert play(client, command).json()["actions"][0]["valid"]
+
+
+def test_trade_without_item_is_filled_from_the_players_words(tmp_path):
+    fake = FakeModel(WALK_TO_SHOP + [
+        act_json({"type": "trade", "npc": "marlo", "mode": "buy"}, {"type": "trade", "npc": "marlo", "mode": "buy"})])
+    with make_client(tmp_path, fake) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        walk_to_shop(client)
+        body = play(client, "buy the matches and the iron key").json()
+    assert [a["args"]["item"] for a in body["actions"]] == ["matches", "iron_key"]
+    assert body["actions"][0]["valid"] is True
+    assert body["actions"][1]["reason"] == "cannot_afford"  # 5 - 2 = 3 coins left, the key costs 4
+
+
+def test_trade_without_item_and_no_item_named_asks(tmp_path):
+    fake = FakeModel(WALK_TO_SHOP + [act_json({"type": "trade", "npc": "marlo", "mode": "buy"})])
+    with make_client(tmp_path, fake) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        walk_to_shop(client)
+        body = play(client, "buy something nice").json()
+    assert body["needs_clarification"] is True
+    assert body["narration"] == "What would you like to buy?"
+
+
+def test_model_inventing_a_direction_is_caught(tmp_path):
+    fake = FakeModel([act_json({"type": "move", "direction": "up"})])
+    with make_client(tmp_path, fake) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        body = play(client, "go").json()
+    assert body["needs_clarification"] is True
+    assert body["state"]["room"] == "cellar"
+
+
+def test_rule_parser_recovers_a_command_the_model_missed(tmp_path):
+    fake = FakeModel([json.dumps({"intent": "none", "actions": []})])
+    with make_client(tmp_path, fake) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        body = play(client, "u").json()
+        trace = debug(client)
+    assert body["state"]["room"] == "kitchen"
+    assert trace["parse_source"] == "rules_recovered"
+
+
+def test_rule_parser_adds_steps_the_model_dropped(tmp_path):
+    fake = FakeModel([act_json({"type": "move", "direction": "up"})])
+    with make_client(tmp_path, fake) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        body = play(client, "go up, north and east").json()
+        trace = debug(client)
+    assert [a["args"]["direction"] for a in body["actions"]] == ["up", "north", "east"]
+    assert body["state"]["room"] == "shop"
+    assert trace["parse_source"] == "rules_extended"
+
+
+def test_rule_parser_never_overrules_a_different_action(tmp_path):
+    # The model says talk; the rule parser would say something else. The model wins.
+    fake = FakeModel([act_json({"type": "look"})])
+    with make_client(tmp_path, fake) as client:
+        client.post("/api/new", json={"session_id": "g1"})
+        play(client, "take the rope")
+        trace = debug(client)
+    assert trace["parse_source"] == "model"

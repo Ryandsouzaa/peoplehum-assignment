@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from app.engine.actions import ACTION_ARGS, Action, ActionResult
 from app.engine.state import GameState
-from app.engine.vocab import DOOR_WORDS, ROOM_WORDS, article, join_names, normalize_direction, the_place
+from app.engine.vocab import ROOM_WORDS, article, is_door_phrase, join_names, normalize_direction, the_place
 from app.engine.world import Item, ItemUse, World
 
 
@@ -298,7 +298,7 @@ class RuleEngine:
         direction = normalize_direction(lowered)
         if direction:
             return direction
-        if lowered in DOOR_WORDS:
+        if is_door_phrase(lowered):
             return "door"
         return target
 

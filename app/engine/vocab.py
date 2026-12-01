@@ -14,7 +14,13 @@ DIRECTION_ALIASES: dict[str, str] = {
 }
 
 # Words a player might use for "the door" when using a key.
-DOOR_WORDS = {"door", "lock", "hatch", "gate", "iron door", "copper hatch", "keyhole"}
+DOOR_WORDS = {"door", "lock", "hatch", "gate", "keyhole", "trapdoor"}
+
+
+def is_door_phrase(phrase: str) -> bool:
+    """'door', 'the iron door', 'copper hatch': the last word names a door."""
+    words = phrase.strip().lower().split()
+    return bool(words) and words[-1] in DOOR_WORDS
 
 # Words that mean "the room itself" for look.
 ROOM_WORDS = {"around", "room", "here", "surroundings", "area", "place"}

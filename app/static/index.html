@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gull's Rest</title>
+  <title>AI Game Master</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2316232b'/%3E%3Crect x='5' y='4' width='6' height='6' fill='%23f2b544'/%3E%3Crect x='6' y='10' width='4' height='4' fill='%238fa3a6'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,7 +12,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1 class="title">Gull's Rest</h1>
+    <h1 class="title" id="title">AI Game Master</h1>
     <span class="mode" id="mode" title="Which storyteller is running">…</span>
     <nav class="controls" aria-label="Game controls">
       <button type="button" id="btn-new">New game</button>
@@ -38,12 +38,12 @@
     </section>
 
     <aside class="panel" aria-label="Your state">
-      <div class="lantern" id="lantern" role="img" aria-label="Beacon progress">
+      <div class="lantern" id="lantern" role="img" aria-label="Progress">
         <div class="lantern-cap"></div>
         <div class="lantern-panes" id="panes"></div>
         <div class="lantern-base"></div>
       </div>
-      <p class="progress-label" id="progress-label">The beacon is dark.</p>
+      <p class="progress-label" id="progress-label"></p>
 
       <dl class="stats">
         <div class="stat stat-room"><dt>Room</dt><dd id="s-room">—</dd></div>
