@@ -254,6 +254,12 @@ class Game:
         if self.mock:
             trace["narration_source"] = "template"
             return template
+        if any(not r.valid for r in data.results):
+            # The first real eval showed qwen3:4b invents events when an action
+            # fails ("walk east" with no exit became "you lift the lamp"). A
+            # refusal must be exactly right, so the engine's sentences tell it.
+            trace["narration_source"] = "template_for_rejected_action"
+            return template
         remaining = deadline - time.monotonic()
         if remaining < 1.0:
             raise LLMUnavailable("turn time budget used up before narration")

@@ -54,7 +54,7 @@ def system_prompt(world: World) -> str:
     return f"""You are the narrator of a cosy, family-friendly text adventure. {world.story.setting}
 
 Write the next moment of the story for the player:
-- Second person, present tense ("You lift the lamp...").
+- Second person, present tense ("You step into the hall...").
 - 1 to 4 short sentences, at most 80 words. Vivid but brief.
 - Describe EXACTLY the outcomes listed under OUTCOMES, in order. If an outcome says FAILED, it did not happen: describe the obstacle in-world (a locked door, full hands, an empty purse) without technical words, codes or the word "error".
 - Never mention items, exits, people, numbers or events that are not in the facts given. Never invent rewards or new objects.
@@ -157,11 +157,15 @@ def allowed_items(data: NarrationInput) -> set[str]:
 _HANDLED_EVENTS = {"took": "taken", "dropped": "dropped", "bought": "bought", "sold": "sold",
                    "consumed": "used up", "used": "used"}
 
-# Verbs that say the player did something to an item, followed within three
-# words by its name: "you lift the brass lamp", "you pocket the shiny key".
-HANDLING = r"\b(take|takes|took|taking|lift|lifts|lifted|pick|picks|picked|grab|grabs|grabbed|pocket|pockets|" \
-           r"pocketed|snatch|snatches|seize|seizes|buy|buys|bought|sell|sells|sold|drop|drops|dropped|eat|eats|" \
-           r"ate|pour|pours|poured|use|uses|used|carry|carries|hold|holds|clutch|clutches)\b"
+# Verbs that say an item changed hands, followed within three words by one of
+# its names or aliases: "you lift the lamp", "he hands you the iron key".
+# The item must really have changed hands this turn.
+CHANGING_HANDS = r"\b(take|takes|took|taking|lift|lifts|lifted|pick|picks|picked|grab|grabs|grabbed|" \
+                 r"pocket|pockets|pocketed|snatch|snatches|seize|seizes|buy|buys|bought|sell|sells|sold|" \
+                 r"drop|drops|dropped|eat|eats|ate|pour|pours|poured|hands you|hand you|gives you|" \
+                 r"give you|receive|receives|received|accept|accepts|accepted)\b"
+# Verbs that only say the player has an item: fine if it's in their inventory.
+POSSESSING = r"\b(carry|carries|carrying|hold|holds|holding|clutch|clutches|clutching)\b"
 
 
 def _handled_items(data: NarrationInput) -> list[tuple[str, str]]:
@@ -174,6 +178,17 @@ def _handled_items(data: NarrationInput) -> list[tuple[str, str]]:
             if how and item in data.world.items and (item, how) not in handled:
                 handled.append((item, how))
     return handled
+
+
+def _portable_names(world: World) -> dict[str, set[str]]:
+    """Every name or alias (3+ letters) of a portable item, and which items it can mean."""
+    names: dict[str, set[str]] = {}
+    for item_id, item in world.items.items():
+        if item.portable:
+            for name in item.names:
+                if len(name) >= 3 and "_" not in name:
+                    names.setdefault(name.lower(), set()).add(item_id)
+    return names
 
 
 def involved_items(data: NarrationInput) -> set[str]:
@@ -225,12 +240,17 @@ def check_narration(text: str, data: NarrationInput) -> str | None:
     outside_quotes = re.sub(r'"[^"]*"|“[^”]*”', " ", text)
     if match := THINKING_ALOUD.search(outside_quotes):
         return f"reasoned out loud ('{match.group(0)}')"
-    involved = involved_items(data)
-    for item_id, item in data.world.items.items():
-        if item.portable and item_id not in involved and re.search(
-            rf"{HANDLING}\W+(?:\w+\W+){{0,3}}?{re.escape(item.name.lower())}\b", outside_quotes.lower()
-        ):
-            return f"said {item_id} was handled, but it took no part in this turn"
+    handled = {item for item, _ in _handled_items(data)}
+    carried = set(data.before.inventory) | set(data.after.inventory)
+    lowered_outside = outside_quotes.lower()
+    names = _portable_names(data.world)
+    for name in sorted(names, key=lambda n: (-len(n), n)):  # most specific first
+        items = names[name]
+        after_verb = rf"\W+(?:\w+\W+){{0,3}}?{re.escape(name)}\b"
+        if not items & handled and re.search(CHANGING_HANDS + after_verb, lowered_outside):
+            return f"said '{name}' changed hands, but it didn't this turn"
+        if not items & (handled | carried) and re.search(POSSESSING + after_verb, lowered_outside):
+            return f"said the player has '{name}', but they don't"
     allowed = allowed_items(data)
     for item_id, item in data.world.items.items():
         # Only portable items are checked: they're what narration could falsely

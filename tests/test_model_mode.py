@@ -131,7 +131,9 @@ def test_lying_narration_is_replaced(tmp_path):
         trace = debug(client)
     assert body["actions"][0]["valid"] is False
     assert "won" not in body["narration"]
-    assert trace["narration_source"] == "template_fallback"
+    # A failed action is always narrated from the engine's own sentences.
+    assert trace["narration_source"] == "template_for_rejected_action"
+    assert len(fake.requests) == 1  # no narrator call was made
 
 
 @pytest.mark.parametrize("failure", ["timeout", "down", "500"])
