@@ -1,15 +1,13 @@
 # AI usage log
 
-<!-- TODO before submitting: read every section, make it true in your own words,
-     and fill in the parts marked TODO. Reviewers value candour over polish. -->
 
 ## Tools used
 
 | Tool | What for |
 |---|---|
 | Claude (Anthropic), in the claude.ai app with code tools | Most of the code, tests, eval sessions and first drafts of the docs, working in a cloud workspace from my instructions. It ran the tests, the mock eval and a headless browser itself. |
-| Ollama with `qwen3:4b` | The game's runtime model, and the `make eval` run. <!-- TODO: say where you ran it (your laptop, or Colab) --> |
-| <!-- TODO: anything else, e.g. ChatGPT, Copilot --> | |
+| Ollama with `qwen3:4b` | The game's runtime model. I first ran it on my laptop (Windows, 16 GB RAM, CPU only), where it ran at ~4 tokens/s, which was enough to diagnose problems but not to run the eval. `make eval` ran on a Google Colab T4 GPU. |
+| Google Colab | A free GPU for the eval runs and for recording the demo. |
 
 **How I worked with it.** I gave it the brief and my constraints (Python and
 FastAPI, a good UI, clean commits, PR-sized chunks), and we agreed the plan:
@@ -29,8 +27,11 @@ rule engine before UI, no agent framework, the model only suggests actions.
 3. *"I feel we can use agent frameworks as that will make our project
    better."* Claude argued against it for a fixed two-call pipeline and
    suggested Pydantic plus a thin client instead; I agreed. See DECISIONS.md §2.
-4. <!-- TODO: add 1–2 of your own prompts, e.g. asking it to explain a module,
-     or a change you requested after reviewing. -->
+4. *"This project should be the best, it should work perfectly and no
+   hardcoded things."* Led to moving every piece of game text (title, setting,
+   the shopkeeper's lines, verbs that imply items) out of the code into
+   world.yaml, with a test that plays a renamed world with no code changes.
+   That test found a parsing bug ("buy the key from the shopkeeper").
 
 ## Where the AI was wrong, and how it was caught
 
@@ -72,8 +73,17 @@ rule engine before UI, no agent framework, the model only suggests actions.
    order, so the model could never add the item. Found by grouping the eval
    failures by cause. After the fix and recall checks: 1.00 on the sample and
    held-out sessions, and the walkthrough won.
-9. <!-- TODO: add anything you caught yourself while reviewing or running it
-     on your machine, e.g. a Windows setup problem, or a qwen3:4b behaviour. -->
+9. **The first real turn failed in the UI.** Playing with the real model on
+   my laptop, "look around" came back with the error message after 120 s. I
+   sent the server log, which started the thinking investigation in item 7.
+   Running the AI's diagnostic script on my machine and on Colab is how we
+   found which switch worked.
+10. **Narration that lied, which no metric caught.** All eval metrics passed
+    (1.00), so we read every model narration in `logs/turns.jsonl`. Many
+    described things that didn't happen, often copying the prompt's own style
+    example, "You lift the lamp..."; 58 of the 156 would now be replaced by
+    engine text. Failed actions now use the engine's
+    text, the truth check covers item aliases, and the example is gone.
 
 ## Hours spent
 
