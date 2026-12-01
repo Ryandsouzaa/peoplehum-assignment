@@ -15,7 +15,7 @@ afterwards; or one large prompt that parses, judges and narrates.
 **Why.** Rules holding in hidden sessions is the most important goal (25%).
 With code deciding, no player text and no model mistake can break a rule; the
 worst a bad parse can do is run the wrong *legal* action. It also makes the
-engine testable without a model: 217 tests, including a property test of
+engine testable without a model: 200+ tests, including a property test of
 12,000 random actions that checks every invariant after each one.
 
 ## 2. No agent framework; a ~100-line httpx client

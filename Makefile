@@ -11,7 +11,7 @@ else
   VENV_STAMP := .venv/bin/.installed
 endif
 
-.PHONY: help install run mock test eval eval-mock
+.PHONY: help install run mock test eval eval-mock submission
 
 help:
 	@echo "make install    create .venv and install dependencies"
@@ -20,6 +20,7 @@ help:
 	@echo "make test       run the unit and API tests (no model needed)"
 	@echo "make eval       replay the eval sessions against the model, write eval_results.json"
 	@echo "make eval-mock  same as eval, with MOCK_LLM=1"
+	@echo "make submission NAME=firstname-lastname   build the zip next to this folder and check it"
 
 install: $(VENV_STAMP)
 
@@ -45,3 +46,6 @@ eval: install
 eval-mock: export MOCK_LLM := 1
 eval-mock: install
 	$(VENV_BIN) eval/run_eval.py --out eval_results_mock.json
+
+submission: install
+	$(VENV_BIN) scripts/make_submission.py $(NAME)

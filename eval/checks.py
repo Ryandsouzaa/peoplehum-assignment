@@ -186,7 +186,7 @@ def actions_match(expected: list[dict], got: list[dict]) -> tuple[bool, str | No
         return False, "missed_action"
     if len(got) > len(expected):
         return False, "extra_action"
-    for want, have in zip(expected, got):
+    for want, have in zip(expected, got, strict=True):
         if want["type"] != have["type"]:
             return False, "wrong_action_type"
         if _comparable(want) != _comparable(have):

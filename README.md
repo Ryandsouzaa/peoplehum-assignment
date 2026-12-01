@@ -32,10 +32,11 @@ Windows, a slow CPU-only laptop, or running the eval on a free Colab GPU, see
 |---|---|
 | `make run` | Start the game on port 8000 (UI at `/`), using the model at `LLM_BASE_URL` |
 | `make mock` | Same, with `MOCK_LLM=1` |
-| `make test` | 217 unit and API tests; no model needed |
+| `make test` | 200+ unit, property and API tests; no model needed |
 | `make eval` | Replay every eval session through `/api/turn`, write `eval_results.json` |
 | `make eval-mock` | Same in mock mode, write `eval_results_mock.json` |
 | `docker compose up` | Alternative to `make run`; uses Ollama on the host |
+| `make submission NAME=first-last` | Build the submission zip (with `.git`, without venvs or data) and list anything unfinished |
 
 Every target creates `.venv` and installs `requirements.txt` the first time.
 All settings are environment variables with safe defaults; see
