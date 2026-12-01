@@ -198,3 +198,22 @@ def test_use_target_door_and_direction(resolver, state):
     state.inventory = ["iron_key"]
     result = resolver.resolve([raw(type="use", item="key", target="the door")], state)
     assert result.actions[0].args == {"item": "iron_key", "target": "door"}
+
+
+def test_unlocking_with_two_keys_picks_the_one_that_fits(resolver, state):
+    state.room = "hall"
+    state.inventory = ["iron_key", "copper_key"]
+    result = resolver.resolve([raw(type="use", item="key", target="door")], state)
+    assert result.actions[0].args == {"item": "iron_key", "target": "door"}
+    state.room = "kitchen"  # no lock here: still ambiguous, so ask
+    assert resolver.resolve([raw(type="use", item="key")], state).clarification is not None
+
+
+def test_go_with_no_direction_asks(resolver, state):
+    assert resolver.resolve([raw(type="move")], state).clarification.question.startswith("Which way")
+
+
+def test_quantities_and_plurals_still_name_the_item(resolver, state):
+    state.room = "shop"
+    result = resolver.resolve([raw(type="trade", npc="marlo", item="10 iron keys", mode="buy")], state)
+    assert result.actions[0].args["item"] == "iron_key"

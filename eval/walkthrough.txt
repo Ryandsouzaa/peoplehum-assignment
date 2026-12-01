@@ -1,0 +1,19 @@
+# One sequence of commands that wins the game. Lines starting with # are skipped.
+take the oil lamp and the rope
+go up
+take the brass lamp
+go north
+go east
+sell the brass lamp to Marlo
+buy the iron key
+buy the matches
+go west
+go west
+climb down the well
+take the copper key
+climb back up
+go east
+unlock the iron door and go up
+go up through the copper hatch
+pour the lamp oil into the beacon
+light the beacon with the matches
