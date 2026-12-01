@@ -259,7 +259,6 @@ world needs no code changes (there is a test for that).
   conversation turn is answered from the current shop and the player's words.
 - Narration isn't streamed (FR-16 was a "could"); the thinking indicator shows
   elapsed time instead.
-- The Docker setup is written but wasn't tested on this machine.
 
 ## Further reading
 
